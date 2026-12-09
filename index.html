@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f6f2">
   <meta name="description" content="FairPlay Chess создан вокруг идеи честной игры: античит в разработке, пока доступны шахматы против ботов.">
+  <link rel="canonical" href="https://fairplay-chess.vercel.app/">
+  <meta property="og:title" content="FairPlay Chess — играй честно">
+  <meta property="og:description" content="Шахматы против ботов. Fair Play-античит — главная цель проекта и сейчас в разработке.">
+  <meta property="og:url" content="https://fairplay-chess.vercel.app/">
+  <meta property="og:type" content="website">
   <title>FairPlay Chess — играй честно</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -62,7 +67,7 @@
 
       <div class="sidebar-user">
         <div class="guest-avatar">Г</div>
-        <div class="guest-copy"><strong>Гость</strong><span>Локальная сессия</span></div>
+        <div class="guest-copy"><strong>Гость</strong><span>Партия против ИИ</span></div>
         <span class="guest-dot" title="Игра работает в браузере"></span>
       </div>
     </aside>
@@ -75,7 +80,7 @@
           <span class="breadcrumb-current">Игра против бота</span>
         </div>
         <div class="topbar-actions">
-          <span class="session-chip"><span></span> ЛОКАЛЬНАЯ ИГРА</span>
+          <span class="session-chip"><span></span> BETA · ИГРА ПРОТИВ ИИ</span>
           <button class="icon-button sound-toggle" type="button" id="soundToggle" data-action="sound" aria-label="Выключить звук" aria-pressed="true" title="Звук включён">
             <svg class="sound-on-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
             <svg class="sound-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
@@ -218,7 +223,7 @@
       <div class="modal-mark" aria-hidden="true">♘</div>
       <span class="panel-kicker">FAIRPLAY CHESS · БЕТА</span>
       <h2 id="modalTitle">Честная игра — в основе.</h2>
-      <p>FairPlay Chess создан именно ради честной игры: главная функция проекта — встроенный Fair Play-античит. Сейчас он в разработке и в этой версии ещё не реализован. Пока доступны только шахматы против ботов, выбор сложности и локальная партия прямо в браузере.</p>
+      <p>FairPlay Chess создан именно ради честной игры: главная функция проекта — встроенный Fair Play-античит. Сейчас он в разработке и в этой версии ещё не реализован. Пока доступны только шахматы против ботов, выбор сложности и партия против ИИ в браузере.</p>
       <div class="modal-facts"><span><i></i> Без регистрации</span><span><i></i> Игра против ИИ</span><span><i></i> Fair Play — скоро</span></div>
       <button class="primary-button modal-ok" type="button" id="modalOk">Понятно <span class="button-arrow">↗</span></button>
     </div>

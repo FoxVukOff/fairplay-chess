@@ -72,31 +72,8 @@
   function profileFor(level) { return BOT_PROFILES.find(profile => profile.level === Number(level)) || BOT_PROFILES[2]; }
   function colorName(color) { return color === 'w' ? 'белые' : 'чёрные'; }
   function colorUpper(color) { return color === 'w' ? 'БЕЛЫЕ' : 'ЧЁРНЫЕ'; }
-  function pieceSvg(color, piece) {
-    const type = String(piece).toUpperCase();
-    const fill = color === 'w' ? '#f7f1e2' : '#26342d';
-    const stroke = color === 'w' ? '#465347' : '#111a15';
-    const highlight = color === 'w' ? '#fffdf7' : '#859387';
-    const base = '<path d="M19 53h26v5h5v6H14v-6h5z"/>';
-    const bodies = {
-      P: '<circle cx="32" cy="14" r="7.5"/><path d="M26 24c-.6 5-5 8-5 15 0 5 2.7 8 6 10l-2 5h14l-2-5c3.3-2 6-5 6-10 0-7-4.4-10-5-15z"/>',
-      N: '<path d="M17 53c2-5 1-8-3-12l6-8-3-9 8-5 8 8c10-1 15 5 16 14l-7 6-2 6z"/>',
-      B: '<path d="m32 7 6 8-3 7c5 7 11 13 11 21 0 5-2 8-5 10H23c-3-2-5-5-5-10 0-8 6-14 11-21l-3-7z"/>',
-      R: '<path d="M17 8h8v11h5V9h5v10h5V8h8v18H17z"/><path d="M22 28h20l-3 22H25z"/>',
-      Q: '<path d="m17 16 8 11 7-16 7 16 8-11-3 28H20z"/><path d="M23 46h18l-3 7H26z"/>',
-      K: '<path d="M30 5h4v7h7v4h-7v7h-4v-7h-7v-4h7z"/><path d="M23 27h18l-2 18 7 8H18l7-8z"/>'
-    };
-    const details = {
-      P: '<path d="M25 36h14M24 51h16"/>',
-      N: '<path d="M22 49c5-8 8-13 15-17"/><circle cx="36" cy="26" r="1.5" fill="' + stroke + '" stroke="none"/>',
-      B: '<path d="m28 40 9-15"/>',
-      R: '<path d="M20 23h24M27 32h10"/>',
-      Q: '<path d="M21 39h22M27 48h10"/><circle cx="17" cy="14" r="1.4"/><circle cx="47" cy="14" r="1.4"/>',
-      K: '<path d="M24 36h16M26 46h12"/>'
-    };
-    const shape = bodies[type] || bodies.P;
-    return `<svg class="piece-art" viewBox="0 0 64 72" aria-hidden="true" focusable="false"><g fill="${fill}" stroke="${stroke}" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">${shape}${base}</g><g fill="none" stroke="${highlight}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity=".9">${details[type] || details.P}</g></svg>`;
-  }
+  const SOLID_GLYPHS = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  function glyph(piece) { return SOLID_GLYPHS[String(piece).toUpperCase()] || ''; }
   function cloneGame(state) {
     return {
       board: state.board.slice(),
@@ -143,7 +120,7 @@
     botListElement.innerHTML = BOT_PROFILES.map(profile => {
       const bars = Array.from({ length: 5 }, (_, index) => `<i${index < profile.level ? ' class="filled"' : ''}></i>`).join('');
       return `<button class="bot-choice${profile.level === selectedLevel ? ' is-selected' : ''}" type="button" data-level="${profile.level}" aria-pressed="${profile.level === selectedLevel}">
-        <span class="bot-avatar-mini" aria-hidden="true">${pieceSvg('b', profile.piece)}</span>
+        <span class="bot-avatar-mini" aria-hidden="true">${glyph(profile.piece)}</span>
         <span class="bot-choice-copy"><strong>${profile.name} <small>· ${profile.style}</small></strong><small>${profile.note}</small></span>
         <span class="bot-choice-side"><span class="bot-level-number">УРОВЕНЬ ${String(profile.level).padStart(2, '0')}</span><span class="bot-bars" aria-hidden="true">${bars}</span></span>
       </button>`;
@@ -155,8 +132,8 @@
     document.getElementById('botName').textContent = profile.name;
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
-    document.getElementById('botAvatar').innerHTML = pieceSvg(botColor, profile.piece);
-    document.getElementById('userAvatar').innerHTML = pieceSvg(userColor, 'P');
+    document.getElementById('botAvatar').textContent = glyph(profile.piece);
+    document.getElementById('userAvatar').textContent = glyph('P');
     document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · ГОСТЬ`;
     document.querySelectorAll('.bot-choice').forEach(button => {
       const selected = Number(button.dataset.level) === selectedLevel;
@@ -166,7 +143,7 @@
     document.querySelectorAll('.color-option').forEach(button => {
       const selected = button.dataset.color === userColor;
       const pieceIcon = button.querySelector('.color-piece');
-      if (pieceIcon) pieceIcon.innerHTML = pieceSvg(button.dataset.color, 'P');
+      if (pieceIcon) pieceIcon.textContent = glyph('P');
       button.classList.toggle('is-selected', selected);
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
@@ -239,7 +216,7 @@
         const pieceClass = color === 'w' ? 'white-piece' : 'black-piece';
         const draggable = allowUserInput && color === userColor;
         const arrivalClass = animateLatestMove && lastMove && lastMove.to === square ? ' piece-arrived' : '';
-        content += `<span class="piece ${pieceClass}${arrivalClass}" draggable="${draggable ? 'true' : 'false'}" data-from="${square}" aria-hidden="true">${pieceSvg(color, piece)}</span>`;
+        content += `<span class="piece ${pieceClass}${arrivalClass}" draggable="${draggable ? 'true' : 'false'}" data-from="${square}" aria-hidden="true">${glyph(piece)}</span>`;
       }
       const label = `${Core.squareName(square)}, ${pieceDescription(piece)}${isSelected ? ', выбрана' : ''}`;
       return `<button class="${classes.join(' ')}" type="button" role="gridcell" data-square="${square}" aria-label="${label}" aria-pressed="${isSelected ? 'true' : 'false'}">${content}</button>`;
@@ -253,8 +230,8 @@
 
   function renderPlayerBars() {
     const profile = profileFor(selectedLevel);
-    document.getElementById('botAvatar').innerHTML = pieceSvg(botColor, profile.piece);
-    document.getElementById('userAvatar').innerHTML = pieceSvg(userColor, 'P');
+    document.getElementById('botAvatar').textContent = glyph(profile.piece);
+    document.getElementById('userAvatar').textContent = glyph('P');
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botName').textContent = profile.name;
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
@@ -493,7 +470,7 @@
       { type: 'B', title: 'Слон' },
       { type: 'N', title: 'Конь' }
     ];
-    promotionOptionsElement.innerHTML = options.map(option => `<button class="promotion-choice" type="button" data-promotion="${option.type}"><span class="promo-piece ${color === 'w' ? 'white-piece' : 'black-piece'}">${pieceSvg(color, option.type)}</span><small>${option.title}</small></button>`).join('');
+    promotionOptionsElement.innerHTML = options.map(option => `<button class="promotion-choice" type="button" data-promotion="${option.type}"><span class="promo-piece ${color === 'w' ? 'white-piece' : 'black-piece'}">${glyph(option.type)}</span><small>${option.title}</small></button>`).join('');
     promotionModal.classList.remove('is-hidden');
     const firstButton = promotionOptionsElement.querySelector('button');
     if (firstButton) firstButton.focus();
