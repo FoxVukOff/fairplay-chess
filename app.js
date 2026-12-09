@@ -1,0 +1,905 @@
+(function () {
+  'use strict';
+
+  const Core = window.ChessCore;
+  const BOT_PROFILES = [
+    { level: 1, name: 'Пешка', style: 'Начинающий', note: 'Тренировочный режим, случайные ходы', rating: 400, piece: 'P' },
+    { level: 2, name: 'Конь', style: 'Любитель', note: 'Считает простую тактику', rating: 800, piece: 'N' },
+    { level: 3, name: 'Слон', style: 'Стратег', note: 'Видит короткие комбинации', rating: 1400, piece: 'B' },
+    { level: 4, name: 'Ладья', style: 'Эксперт', note: 'Глубже считает и защищается', rating: 1900, piece: 'R' },
+    { level: 5, name: 'Ферзь', style: 'Мастер', note: 'Максимум расчёта, минимум случайности', rating: 2300, piece: 'Q' }
+  ];
+  const GLYPHS = {
+    w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' },
+    b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' }
+  };
+  const PIECE_NAMES = { p: 'пешка', n: 'конь', b: 'слон', r: 'ладья', q: 'ферзь', k: 'король' };
+  const SAN_LETTERS = { n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
+
+  const boardElement = document.getElementById('board');
+  const botListElement = document.getElementById('botList');
+  const moveHistoryElement = document.getElementById('moveHistory');
+  const toastElement = document.getElementById('toast');
+  const promotionModal = document.getElementById('promotionModal');
+  const promotionOptionsElement = document.getElementById('promotionOptions');
+  const infoModal = document.getElementById('infoModal');
+
+  let game = Core.createGame();
+  let userColor = 'w';
+  let botColor = 'b';
+  let selectedLevel = 3;
+  let timeSetting = 600;
+  let clocks = { w: 600, b: 600 };
+  let clockStarted = false;
+  let gameOver = null;
+  let thinking = false;
+  let hintBusy = false;
+  let selectedSquare = null;
+  let selectedMoves = [];
+  let orientation = 'w';
+  let hintMove = null;
+  let pendingPromotion = null;
+  let moveRecords = [];
+  let undoStack = [];
+  let worker = null;
+  let requestNumber = 0;
+  let pendingBotRequest = 0;
+  let pendingHintRequest = 0;
+  let hintPosition = '';
+  let toastTimer = null;
+  let fallbackBotTimer = null;
+  let soundEnabled = true;
+  let audioContext = null;
+  let animateLatestMove = false;
+  let lastOutcome = null;
+
+  function readPreferences() {
+    try {
+      const stored = JSON.parse(localStorage.getItem('fairplay-chess-preferences') || '{}');
+      if (stored.level >= 1 && stored.level <= 5) selectedLevel = Number(stored.level);
+      if (stored.color === 'w' || stored.color === 'b') userColor = stored.color;
+      if ([0, 180, 300, 600].includes(Number(stored.time))) timeSetting = Number(stored.time);
+      if (typeof stored.sound === 'boolean') soundEnabled = stored.sound;
+    } catch (_) { /* preferences are optional */ }
+    botColor = opposite(userColor);
+    orientation = userColor;
+    document.getElementById('timeControl').value = String(timeSetting);
+  }
+
+  function savePreferences() {
+    try {
+      localStorage.setItem('fairplay-chess-preferences', JSON.stringify({ level: selectedLevel, color: userColor, time: timeSetting, sound: soundEnabled }));
+    } catch (_) { /* private browsing may disable storage */ }
+  }
+
+  function opposite(color) { return color === 'w' ? 'b' : 'w'; }
+  function profileFor(level) { return BOT_PROFILES.find(profile => profile.level === Number(level)) || BOT_PROFILES[2]; }
+  function colorName(color) { return color === 'w' ? 'белые' : 'чёрные'; }
+  function colorUpper(color) { return color === 'w' ? 'БЕЛЫЕ' : 'ЧЁРНЫЕ'; }
+  function glyph(color, piece) { return GLYPHS[color][String(piece).toUpperCase()] || ''; }
+  function cloneGame(state) {
+    return {
+      board: state.board.slice(),
+      side: state.side,
+      castling: state.castling,
+      ep: state.ep,
+      halfmove: state.halfmove,
+      fullmove: state.fullmove,
+      positionCounts: Object.assign({}, state.positionCounts || {})
+    };
+  }
+  function cloneRecords(records) { return records.map(record => Object.assign({}, record)); }
+
+  function createWorker() {
+    if (!('Worker' in window)) return null;
+    try {
+      const nextWorker = new Worker('./engine-worker.js');
+      nextWorker.addEventListener('message', onWorkerMessage);
+      nextWorker.addEventListener('error', onWorkerError);
+      return nextWorker;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function restartWorker() {
+    requestNumber++;
+    pendingBotRequest = 0;
+    pendingHintRequest = 0;
+    hintBusy = false;
+    if (fallbackBotTimer) {
+      clearTimeout(fallbackBotTimer);
+      fallbackBotTimer = null;
+    }
+    if (worker) {
+      worker.removeEventListener('message', onWorkerMessage);
+      worker.removeEventListener('error', onWorkerError);
+      worker.terminate();
+    }
+    worker = createWorker();
+  }
+
+  function buildBotList() {
+    botListElement.innerHTML = BOT_PROFILES.map(profile => {
+      const bars = Array.from({ length: 5 }, (_, index) => `<i${index < profile.level ? ' class="filled"' : ''}></i>`).join('');
+      return `<button class="bot-choice${profile.level === selectedLevel ? ' is-selected' : ''}" type="button" data-level="${profile.level}" aria-pressed="${profile.level === selectedLevel}">
+        <span class="bot-avatar-mini" aria-hidden="true">${glyph('b', profile.piece)}</span>
+        <span class="bot-choice-copy"><strong>${profile.name} <small>· ${profile.style}</small></strong><small>${profile.note}</small></span>
+        <span class="bot-choice-side"><span class="bot-level-number">УРОВЕНЬ ${String(profile.level).padStart(2, '0')}</span><span class="bot-bars" aria-hidden="true">${bars}</span></span>
+      </button>`;
+    }).join('');
+  }
+
+  function updateProfileDetails() {
+    const profile = profileFor(selectedLevel);
+    document.getElementById('botName').textContent = profile.name;
+    document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
+    document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
+    document.getElementById('botAvatar').textContent = glyph(botColor, profile.piece);
+    document.getElementById('userAvatar').textContent = glyph(userColor, 'P');
+    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · ГОСТЬ`;
+    document.querySelectorAll('.bot-choice').forEach(button => {
+      const selected = Number(button.dataset.level) === selectedLevel;
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+    document.querySelectorAll('.color-option').forEach(button => {
+      const selected = button.dataset.color === userColor;
+      button.classList.toggle('is-selected', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+  }
+
+  function updateSoundButton() {
+    const button = document.getElementById('soundToggle');
+    if (!button) return;
+    button.classList.toggle('is-muted', !soundEnabled);
+    button.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+    button.setAttribute('aria-label', soundEnabled ? 'Выключить звук' : 'Включить звук');
+    button.title = soundEnabled ? 'Звук включён' : 'Звук выключен';
+  }
+
+  function displaySquareOrder() {
+    const order = [];
+    for (let displayRank = 0; displayRank < 8; displayRank++) {
+      const rank = orientation === 'w' ? 7 - displayRank : displayRank;
+      for (let displayFile = 0; displayFile < 8; displayFile++) {
+        const file = orientation === 'w' ? displayFile : 7 - displayFile;
+        order.push({ square: rank * 8 + file, rank, file, displayRank, displayFile });
+      }
+    }
+    return order;
+  }
+
+  function pieceDescription(piece) {
+    if (!piece) return 'пусто';
+    const color = Core.pieceColor(piece);
+    return `${color === 'w' ? 'белая' : 'чёрная'} ${PIECE_NAMES[piece.toLowerCase()]}`;
+  }
+
+  function renderBoard() {
+    const legalByTarget = new Map();
+    if (selectedSquare !== null) {
+      for (const move of selectedMoves) {
+        const current = legalByTarget.get(move.to) || [];
+        current.push(move);
+        legalByTarget.set(move.to, current);
+      }
+    }
+    const lastMove = moveRecords.length ? moveRecords[moveRecords.length - 1] : null;
+    const checkedKing = Core.isInCheck(game, game.side) ? Core.findKing(game.board, game.side) : -1;
+    const allowUserInput = !gameOver && !thinking && game.side === userColor;
+
+    boardElement.innerHTML = displaySquareOrder().map(item => {
+      const square = item.square;
+      const piece = game.board[square];
+      const isLight = ((item.file + item.rank) & 1) === 1;
+      const isSelected = selectedSquare === square;
+      const targets = legalByTarget.get(square) || [];
+      const canCapture = targets.some(move => game.board[move.to] || move.enPassant);
+      const isHint = hintMove && (hintMove.from === square || hintMove.to === square);
+      const classes = ['square', isLight ? 'light' : 'dark'];
+      if (piece) classes.push('has-piece');
+      if (isSelected) classes.push('is-selected');
+      if (lastMove && (lastMove.from === square || lastMove.to === square)) classes.push('last-move');
+      if (checkedKing === square) classes.push('in-check');
+      if (targets.length) classes.push('legal-target');
+      if (targets.length && canCapture) classes.push('capture-target');
+      if (isHint) classes.push('hint-square');
+      if (lastMove && lastMove.to === square && lastMove.capture) classes.push('capture-impact');
+
+      let content = '';
+      if (item.displayFile === 0) content += `<span class="coordinate rank">${item.rank + 1}</span>`;
+      if (item.displayRank === 7) content += `<span class="coordinate file">${String.fromCharCode(97 + item.file)}</span>`;
+      if (targets.length) content += `<span class="move-dot${canCapture ? ' capture' : ''}"></span>`;
+      if (piece) {
+        const color = Core.pieceColor(piece);
+        const pieceClass = color === 'w' ? 'white-piece' : 'black-piece';
+        const draggable = allowUserInput && color === userColor;
+        const arrivalClass = animateLatestMove && lastMove && lastMove.to === square ? ' piece-arrived' : '';
+        content += `<span class="piece ${pieceClass}${arrivalClass}" draggable="${draggable ? 'true' : 'false'}" data-from="${square}" aria-hidden="true">${glyph(color, piece)}</span>`;
+      }
+      const label = `${Core.squareName(square)}, ${pieceDescription(piece)}${isSelected ? ', выбрана' : ''}`;
+      return `<button class="${classes.join(' ')}" type="button" role="gridcell" data-square="${square}" aria-label="${label}" aria-pressed="${isSelected ? 'true' : 'false'}">${content}</button>`;
+    }).join('');
+    animateLatestMove = false;
+
+    const boardShell = document.getElementById('boardShell');
+    boardShell.classList.toggle('is-disabled', Boolean(gameOver));
+    renderToolButtons();
+  }
+
+  function renderPlayerBars() {
+    const profile = profileFor(selectedLevel);
+    document.getElementById('botAvatar').textContent = glyph(botColor, profile.piece);
+    document.getElementById('userAvatar').textContent = glyph(userColor, 'P');
+    document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
+    document.getElementById('botName').textContent = profile.name;
+    document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
+    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · ГОСТЬ`;
+  }
+
+  function formatClock(seconds) {
+    const safe = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(safe / 60);
+    const remainder = safe % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  }
+
+  function renderClocks() {
+    const botClock = document.getElementById('botClock');
+    const userClock = document.getElementById('userClock');
+    const botValue = timeSetting === 0 ? '∞' : formatClock(clocks[botColor]);
+    const userValue = timeSetting === 0 ? '∞' : formatClock(clocks[userColor]);
+    botClock.textContent = botValue;
+    userClock.textContent = userValue;
+    botClock.classList.toggle('is-active', timeSetting > 0 && clockStarted && !gameOver && game.side === botColor);
+    userClock.classList.toggle('is-active', timeSetting > 0 && clockStarted && !gameOver && game.side === userColor);
+    botClock.classList.toggle('is-low', timeSetting > 0 && clocks[botColor] <= 20 && !gameOver);
+    userClock.classList.toggle('is-low', timeSetting > 0 && clocks[userColor] <= 20 && !gameOver);
+    botClock.setAttribute('aria-label', timeSetting === 0 ? 'У соперника нет ограничения времени' : `Часы соперника: ${formatClock(clocks[botColor])}`);
+    userClock.setAttribute('aria-label', timeSetting === 0 ? 'У тебя нет ограничения времени' : `Твои часы: ${formatClock(clocks[userColor])}`);
+  }
+
+  function getOutcome() {
+    const legal = Core.getLegalMoves(game);
+    if (legal.length === 0) {
+      if (Core.isInCheck(game, game.side)) return { over: true, reason: 'mate', winner: opposite(game.side) };
+      return { over: true, reason: 'stalemate', winner: null };
+    }
+    if (Core.insufficientMaterial(game)) return { over: true, reason: 'material', winner: null };
+    if (game.halfmove >= 100) return { over: true, reason: 'fifty', winner: null };
+    const repeats = game.positionCounts && game.positionCounts[Core.positionKey(game)] || 0;
+    if (repeats >= 3) return { over: true, reason: 'repetition', winner: null };
+    return { over: false, inCheck: Core.isInCheck(game, game.side), legal };
+  }
+
+  function describeOutcome(outcome) {
+    if (!outcome) return { title: 'Партия окончена', text: 'Можно сыграть ещё одну.', mark: '♔' };
+    if (outcome.reason === 'mate') {
+      const playerWon = outcome.winner === userColor;
+      return playerWon
+        ? { title: 'Мат! Ты победил', text: `${profileFor(selectedLevel).name} не нашёл защиты. Отличная партия!`, mark: '♔' }
+        : { title: 'Мат. Победа бота', text: 'Хорошая партия — попробуй ещё раз или выбери другой уровень.', mark: '♚' };
+    }
+    if (outcome.reason === 'stalemate') return { title: 'Пат — ничья', text: 'У соперника нет легальных ходов, но шаха нет.', mark: '½' };
+    if (outcome.reason === 'material') return { title: 'Ничья', text: 'Недостаточно фигур, чтобы поставить мат.', mark: '½' };
+    if (outcome.reason === 'fifty') return { title: 'Ничья', text: 'Правило 50 ходов: пешки не двигались и взятий не было.', mark: '½' };
+    if (outcome.reason === 'repetition') return { title: 'Ничья', text: 'Одна и та же позиция повторилась три раза.', mark: '½' };
+    if (outcome.reason === 'timeout') return outcome.winner === userColor
+      ? { title: 'Время! Победа за тобой', text: 'У соперника закончилось время.', mark: '♔' }
+      : { title: 'Время вышло', text: 'Часы остановились. Попробуй сыграть ещё раз.', mark: '◷' };
+    if (outcome.reason === 'resign') return outcome.winner === userColor
+      ? { title: 'Соперник сдался', text: 'Партия завершена в твою пользу.', mark: '♔' }
+      : { title: 'Партия завершена', text: 'Ты сдался. Можно сразу начать новую партию.', mark: '♟' };
+    return { title: 'Партия окончена', text: 'Можно сыграть ещё одну.', mark: '♔' };
+  }
+
+  function renderStatus(outcome) {
+    const indicator = document.getElementById('turnIndicator');
+    const label = document.getElementById('turnLabel');
+    indicator.classList.remove('is-thinking', 'is-check');
+    if (gameOver) {
+      label.textContent = gameOver.winner === null ? 'НИЧЬЯ' : 'ПАРТИЯ ОКОНЧЕНА';
+      return;
+    }
+    const checked = outcome ? outcome.inCheck : Core.isInCheck(game, game.side);
+    if (thinking) {
+      label.textContent = 'БОТ ДУМАЕТ';
+      indicator.classList.add('is-thinking');
+    } else if (checked) {
+      label.textContent = game.side === userColor ? 'ШАХ · ТВОЙ ХОД' : 'ШАХ СОПЕРНИКУ';
+      indicator.classList.add('is-check');
+    } else if (game.side === userColor) {
+      label.textContent = 'ТВОЙ ХОД';
+    } else {
+      label.textContent = 'ХОД СОПЕРНИКА';
+      indicator.classList.add('is-thinking');
+    }
+  }
+
+  function renderHistory() {
+    const count = moveRecords.length;
+    document.getElementById('moveCount').textContent = String(count);
+    if (!count) {
+      moveHistoryElement.innerHTML = '<div class="empty-history" id="emptyHistory"><span class="empty-history-icon">♘</span><span>Первые ходы появятся здесь</span></div>';
+      return;
+    }
+    const rows = [];
+    for (let index = 0; index < count; index += 2) {
+      const whiteRecord = moveRecords[index] && moveRecords[index].color === 'w' ? moveRecords[index] : null;
+      const blackRecord = moveRecords[index + 1] && moveRecords[index + 1].color === 'b' ? moveRecords[index + 1] : null;
+      const latestIndex = count - 1;
+      const rowIsCurrent = Math.floor(latestIndex / 2) === Math.floor(index / 2);
+      rows.push(`<div class="history-row${rowIsCurrent ? ' is-current' : ''}">
+        <span class="history-number">${String(Math.floor(index / 2) + 1).padStart(2, '0')}.</span>
+        <span class="history-san${index === latestIndex ? ' last-san' : ''}">${whiteRecord ? whiteRecord.san : '—'}</span>
+        <span class="history-san${index + 1 === latestIndex ? ' last-san' : ''}">${blackRecord ? blackRecord.san : ''}</span>
+      </div>`);
+    }
+    moveHistoryElement.innerHTML = rows.join('');
+    moveHistoryElement.scrollTop = moveHistoryElement.scrollHeight;
+  }
+
+  function renderResult() {
+    const overlay = document.getElementById('resultOverlay');
+    if (!gameOver) {
+      overlay.classList.add('is-hidden');
+      return;
+    }
+    const description = describeOutcome(gameOver);
+    document.getElementById('resultMark').textContent = description.mark;
+    document.getElementById('resultTitle').textContent = description.title;
+    document.getElementById('resultText').textContent = description.text;
+    document.getElementById('resultEyebrow').textContent = gameOver.reason === 'mate' ? 'МАТ' : gameOver.winner === null ? 'НИЧЬЯ' : 'ПАРТИЯ ОКОНЧЕНА';
+    overlay.classList.remove('is-hidden');
+  }
+
+  function renderToolButtons() {
+    const undoButton = document.querySelector('[data-action="undo"]');
+    const flipButton = document.querySelector('[data-action="flip"]');
+    const hintButton = document.querySelector('[data-action="hint"]');
+    const resignButton = document.querySelector('[data-action="resign"]');
+    undoButton.disabled = undoStack.length === 0;
+    flipButton.disabled = false;
+    hintButton.disabled = Boolean(gameOver) || thinking || game.side !== userColor || hintBusy;
+    resignButton.disabled = Boolean(gameOver) || moveRecords.length === 0;
+  }
+
+  function renderAll(outcome) {
+    if (outcome === undefined) outcome = gameOver ? null : getOutcome();
+    lastOutcome = outcome;
+    renderPlayerBars();
+    renderBoard();
+    renderClocks();
+    renderStatus(outcome);
+    renderHistory();
+    renderResult();
+    if (gameOver) document.getElementById('boardShell').classList.add('is-disabled');
+  }
+
+  function chooseMoveSan(state, move, legalBefore, nextState) {
+    const piece = state.board[move.from];
+    const type = piece.toLowerCase();
+    const capture = Boolean(state.board[move.to] || move.enPassant);
+    let san;
+    if (move.castle) {
+      san = move.castle === 'K' ? 'O-O' : 'O-O-O';
+    } else {
+      san = '';
+      if (type !== 'p') {
+        san += SAN_LETTERS[type] || '';
+        const alternatives = legalBefore.filter(candidate => candidate.from !== move.from && candidate.to === move.to &&
+          state.board[candidate.from] && state.board[candidate.from].toLowerCase() === type);
+        if (alternatives.length) {
+          const sameFile = alternatives.some(candidate => (candidate.from & 7) === (move.from & 7));
+          const sameRank = alternatives.some(candidate => (candidate.from >> 3) === (move.from >> 3));
+          if (!sameFile) san += String.fromCharCode(97 + (move.from & 7));
+          else if (!sameRank) san += String((move.from >> 3) + 1);
+          else san += Core.squareName(move.from);
+        }
+      } else if (capture) {
+        san += String.fromCharCode(97 + (move.from & 7));
+      }
+      if (capture) san += 'x';
+      san += Core.squareName(move.to);
+      if (move.promotion) san += '=' + move.promotion.toUpperCase();
+    }
+    if (Core.isInCheck(nextState, nextState.side)) {
+      san += Core.getLegalMoves(nextState).length === 0 ? '#' : '+';
+    }
+    return san;
+  }
+
+  function recordPosition(state) {
+    const counts = Object.assign({}, state.positionCounts || {});
+    const key = Core.positionKey(state);
+    counts[key] = (counts[key] || 0) + 1;
+    state.positionCounts = counts;
+  }
+
+  function applyMove(move, actor) {
+    if (!move || gameOver) return false;
+    const legalBefore = Core.getLegalMoves(game);
+    const valid = legalBefore.some(candidate => candidate.from === move.from && candidate.to === move.to &&
+      (candidate.promotion || '') === (move.promotion || '') && (candidate.castle || '') === (move.castle || ''));
+    if (!valid) return false;
+
+    const before = cloneGame(game);
+    const captured = Boolean(game.board[move.to] || move.enPassant);
+    const next = Core.makeMove(game, move);
+    next.positionCounts = Object.assign({}, game.positionCounts || {});
+    const san = chooseMoveSan(game, move, legalBefore, next);
+    undoStack.push({ game: before, records: cloneRecords(moveRecords), clocks: Object.assign({}, clocks), clockStarted });
+    moveRecords.push({ san, color: game.side, from: move.from, to: move.to, capture: captured, promotion: move.promotion || null });
+    recordPosition(next);
+    game = next;
+    selectedSquare = null;
+    selectedMoves = [];
+    hintMove = null;
+    pendingPromotion = null;
+    hintBusy = false;
+    animateLatestMove = true;
+    if (actor === 'bot') thinking = false;
+    if (timeSetting > 0) clockStarted = true;
+
+    const outcome = getOutcome();
+    if (outcome.over) {
+      gameOver = outcome;
+      thinking = false;
+      pendingBotRequest = 0;
+      pendingHintRequest = 0;
+    }
+    if (outcome.over && outcome.reason === 'mate') playSound('mate');
+    else if (outcome.over) playSound('draw');
+    else if (outcome.inCheck) playSound('check');
+    else if (move.promotion) playSound('promote');
+    else if (move.castle) playSound('castle');
+    else if (captured) playSound('capture');
+    else playSound(actor === 'bot' ? 'botMove' : 'move');
+    renderAll(outcome.over ? null : outcome);
+    if (!gameOver && game.side === botColor) requestBotTurn();
+    return true;
+  }
+
+  function openPromotion(move) {
+    pendingPromotion = { from: move.from, to: move.to };
+    const color = game.side;
+    const options = [
+      { type: 'Q', title: 'Ферзь' },
+      { type: 'R', title: 'Ладья' },
+      { type: 'B', title: 'Слон' },
+      { type: 'N', title: 'Конь' }
+    ];
+    promotionOptionsElement.innerHTML = options.map(option => `<button class="promotion-choice" type="button" data-promotion="${option.type}"><span class="promo-piece ${color === 'w' ? 'white-piece' : 'black-piece'}">${glyph(color, option.type)}</span><small>${option.title}</small></button>`).join('');
+    promotionModal.classList.remove('is-hidden');
+    const firstButton = promotionOptionsElement.querySelector('button');
+    if (firstButton) firstButton.focus();
+  }
+
+  function closePromotion() {
+    promotionModal.classList.add('is-hidden');
+    pendingPromotion = null;
+    selectedSquare = null;
+    selectedMoves = [];
+    renderBoard();
+  }
+
+  function handleSquareClick(square) {
+    if (gameOver || thinking || game.side !== userColor) return;
+    const targets = selectedSquare === null ? [] : selectedMoves.filter(move => move.to === square);
+    if (targets.length) {
+      const move = targets[0];
+      if (move.promotion) openPromotion(move);
+      else applyMove(move, 'player');
+      return;
+    }
+    const piece = game.board[square];
+    if (piece && Core.pieceColor(piece) === userColor) {
+      selectedSquare = square;
+      selectedMoves = Core.getLegalMoves(game).filter(move => move.from === square);
+      hintMove = null;
+      playSound('select');
+    } else {
+      selectedSquare = null;
+      selectedMoves = [];
+    }
+    renderBoard();
+  }
+
+  function onBoardClick(event) {
+    const squareElement = event.target.closest('.square');
+    if (!squareElement || !boardElement.contains(squareElement)) return;
+    handleSquareClick(Number(squareElement.dataset.square));
+  }
+
+  function onDragStart(event) {
+    const pieceElement = event.target.closest('.piece');
+    if (!pieceElement || pieceElement.getAttribute('draggable') !== 'true' || gameOver || thinking || game.side !== userColor) {
+      event.preventDefault();
+      return;
+    }
+    const from = Number(pieceElement.dataset.from);
+    if (Core.pieceColor(game.board[from]) !== userColor) { event.preventDefault(); return; }
+    selectedSquare = from;
+    selectedMoves = Core.getLegalMoves(game).filter(move => move.from === from);
+    hintMove = null;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(from));
+    }
+  }
+
+  function onDragOver(event) {
+    if (event.target.closest('.square')) event.preventDefault();
+  }
+
+  function onDrop(event) {
+    const targetElement = event.target.closest('.square');
+    if (!targetElement) return;
+    event.preventDefault();
+    const from = event.dataTransfer ? Number(event.dataTransfer.getData('text/plain')) : selectedSquare;
+    const to = Number(targetElement.dataset.square);
+    const move = selectedMoves.find(candidate => candidate.from === from && candidate.to === to);
+    if (move) {
+      if (move.promotion) openPromotion(move);
+      else applyMove(move, 'player');
+    } else if (from >= 0 && from < 64 && game.board[from] && Core.pieceColor(game.board[from]) === userColor) {
+      selectedSquare = from;
+      selectedMoves = Core.getLegalMoves(game).filter(candidate => candidate.from === from);
+      renderBoard();
+    }
+  }
+
+  function onWorkerMessage(event) {
+    const message = event.data || {};
+    if (message.mode === 'hint' && message.id === pendingHintRequest) {
+      pendingHintRequest = 0;
+      hintBusy = false;
+      if (message.id !== requestNumber || gameOver || game.side !== userColor || Core.positionKey(game) !== hintPosition) {
+        renderToolButtons();
+        return;
+      }
+      if (message.move) {
+        hintMove = message.move;
+        const from = Core.squareName(message.move.from);
+        const to = Core.squareName(message.move.to);
+        showToast(`Подсказка: попробуй ${from} → ${to}${message.move.promotion ? ` = ${message.move.promotion}` : ''}`);
+        renderBoard();
+      } else {
+        showToast('Сейчас нет доступного хода.');
+      }
+      renderToolButtons();
+      return;
+    }
+    if (message.id !== pendingBotRequest) return;
+    pendingBotRequest = 0;
+    if (gameOver || !thinking || game.side !== botColor) return;
+    if (message.error) {
+      thinking = false;
+      renderAll();
+      showToast('Бот не ответил. Попробуй начать новую партию.');
+      return;
+    }
+    if (!message.move) {
+      thinking = false;
+      const outcome = getOutcome();
+      if (outcome.over) gameOver = outcome;
+      renderAll(outcome.over ? null : outcome);
+      return;
+    }
+    applyMove(message.move, 'bot');
+  }
+
+  function onWorkerError() {
+    const botWasThinking = thinking && !gameOver && game.side === botColor;
+    thinking = false;
+    hintBusy = false;
+    pendingBotRequest = 0;
+    pendingHintRequest = 0;
+    worker = null;
+    showToast('Не удалось запустить шахматный движок. Обнови страницу и попробуй ещё раз.');
+    if (botWasThinking) renderAll();
+    else renderToolButtons();
+  }
+
+  function requestBotTurn() {
+    if (gameOver || game.side !== botColor || thinking) return;
+    thinking = true;
+    selectedSquare = null;
+    selectedMoves = [];
+    hintMove = null;
+    if (timeSetting > 0) clockStarted = true;
+    const id = ++requestNumber;
+    pendingBotRequest = id;
+    renderAll();
+    const message = { id, mode: 'move', level: selectedLevel, state: cloneGame(game) };
+    if (worker) {
+      worker.postMessage(message);
+    } else {
+      fallbackBotTimer = setTimeout(() => {
+        fallbackBotTimer = null;
+        if (id !== pendingBotRequest || gameOver || !thinking || game.side !== botColor) return;
+        try {
+          const move = Core.chooseMove(cloneGame(game), selectedLevel);
+          onWorkerMessage({ data: { id, mode: 'move', move } });
+        } catch (_) {
+          thinking = false;
+          renderAll();
+          showToast('Не удалось запустить шахматный движок.');
+        }
+      }, 70);
+    }
+  }
+
+  function requestHint() {
+    if (gameOver || thinking || game.side !== userColor || hintBusy) return;
+    if (!worker) {
+      const legal = Core.getLegalMoves(game);
+      const simple = legal[Math.floor(Math.random() * legal.length)];
+      if (simple) {
+        hintMove = simple;
+        showToast(`Подсказка: попробуй ${Core.squareName(simple.from)} → ${Core.squareName(simple.to)}`);
+        renderBoard();
+      }
+      return;
+    }
+    hintBusy = true;
+    const id = ++requestNumber;
+    pendingHintRequest = id;
+    hintPosition = Core.positionKey(game);
+    renderToolButtons();
+    worker.postMessage({ id, mode: 'hint', level: Math.max(2, selectedLevel), state: cloneGame(game) });
+  }
+
+  function newGame(announce) {
+    restartWorker();
+    game = Core.createGame();
+    botColor = opposite(userColor);
+    orientation = userColor;
+    clocks = { w: timeSetting, b: timeSetting };
+    clockStarted = false;
+    gameOver = null;
+    thinking = false;
+    hintBusy = false;
+    selectedSquare = null;
+    selectedMoves = [];
+    hintMove = null;
+    pendingPromotion = null;
+    animateLatestMove = false;
+    moveRecords = [];
+    undoStack = [];
+    lastOutcome = null;
+    promotionModal.classList.add('is-hidden');
+    buildBotList();
+    updateProfileDetails();
+    savePreferences();
+    renderAll();
+    if (announce) showToast(`Новая партия против бота «${profileFor(selectedLevel).name}».`);
+    if (game.side === botColor) requestBotTurn();
+  }
+
+  function restoreOneMove() {
+    const snapshot = undoStack.pop();
+    if (!snapshot) return false;
+    game = snapshot.game;
+    moveRecords = snapshot.records;
+    clocks = Object.assign({}, snapshot.clocks || clocks);
+    clockStarted = Boolean(snapshot.clockStarted);
+    return true;
+  }
+
+  function undoTurn() {
+    if (!undoStack.length) return;
+    restartWorker();
+    thinking = false;
+    hintBusy = false;
+    if (gameOver && gameOver.reason === 'resign') {
+      gameOver = null;
+      renderAll();
+      showToast('Сдача отменена.');
+      return;
+    }
+    gameOver = null;
+    pendingPromotion = null;
+    promotionModal.classList.add('is-hidden');
+    hintMove = null;
+    animateLatestMove = false;
+    const last = moveRecords[moveRecords.length - 1];
+    if (last && last.color === botColor) {
+      restoreOneMove();
+      const previous = moveRecords[moveRecords.length - 1];
+      if (previous && previous.color === userColor) restoreOneMove();
+    } else {
+      restoreOneMove();
+    }
+    selectedSquare = null;
+    selectedMoves = [];
+    renderAll();
+    showToast('Ход отменён.');
+    if (!gameOver && game.side === botColor) requestBotTurn();
+  }
+
+  function resign() {
+    if (gameOver || moveRecords.length === 0) return;
+    gameOver = { over: true, reason: 'resign', winner: botColor };
+    thinking = false;
+    pendingBotRequest = 0;
+    playSound('draw');
+    renderAll(null);
+  }
+
+  function flipBoard() {
+    orientation = opposite(orientation);
+    renderBoard();
+    showToast(orientation === userColor ? 'Доска ориентирована на тебя.' : 'Доска перевёрнута.');
+  }
+
+  function playSound(kind) {
+    if (!soundEnabled) return;
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    const patterns = {
+      select: [{ frequency: 690, duration: .055, volume: .018, type: 'sine' }],
+      move: [{ frequency: 360, endFrequency: 300, duration: .11, volume: .045, type: 'triangle' }],
+      botMove: [{ frequency: 300, endFrequency: 250, duration: .12, volume: .042, type: 'triangle' }],
+      capture: [{ frequency: 430, endFrequency: 180, duration: .16, volume: .055, type: 'triangle' }, { frequency: 640, delay: .035, duration: .07, volume: .018, type: 'sine' }],
+      castle: [{ frequency: 360, duration: .09, volume: .038, type: 'sine' }, { frequency: 480, delay: .08, duration: .12, volume: .038, type: 'sine' }],
+      promote: [{ frequency: 520, duration: .09, volume: .04, type: 'sine' }, { frequency: 660, delay: .07, duration: .1, volume: .045, type: 'sine' }, { frequency: 790, delay: .14, duration: .14, volume: .04, type: 'sine' }],
+      check: [{ frequency: 560, endFrequency: 430, duration: .13, volume: .055, type: 'triangle' }, { frequency: 760, delay: .11, duration: .13, volume: .03, type: 'sine' }],
+      mate: [{ frequency: 520, duration: .12, volume: .045, type: 'sine' }, { frequency: 650, delay: .1, duration: .14, volume: .045, type: 'sine' }, { frequency: 780, delay: .22, duration: .23, volume: .05, type: 'sine' }],
+      draw: [{ frequency: 440, duration: .13, volume: .035, type: 'sine' }, { frequency: 370, delay: .12, duration: .18, volume: .035, type: 'sine' }],
+      toggle: [{ frequency: 520, duration: .07, volume: .03, type: 'sine' }]
+    };
+    const notes = patterns[kind] || patterns.move;
+    try {
+      if (!audioContext) audioContext = new AudioCtor();
+      if (audioContext.state === 'suspended') audioContext.resume();
+      const now = audioContext.currentTime;
+      for (const note of notes) {
+        const start = now + (note.delay || 0);
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = note.type || 'sine';
+        oscillator.frequency.setValueAtTime(note.frequency, start);
+        if (note.endFrequency) oscillator.frequency.exponentialRampToValueAtTime(note.endFrequency, start + note.duration);
+        gain.gain.setValueAtTime(.0001, start);
+        gain.gain.exponentialRampToValueAtTime(note.volume || .04, start + .012);
+        gain.gain.exponentialRampToValueAtTime(.0001, start + note.duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(start);
+        oscillator.stop(start + note.duration + .015);
+      }
+    } catch (_) { /* audio is an enhancement; unsupported devices remain silent */ }
+  }
+
+  function showToast(message) {
+    toastElement.textContent = message;
+    toastElement.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastElement.classList.remove('is-visible');
+      toastTimer = null;
+    }, 2400);
+  }
+
+  function setGameOver(outcome) {
+    gameOver = outcome;
+    thinking = false;
+    pendingBotRequest = 0;
+    pendingHintRequest = 0;
+    playSound('draw');
+    renderAll(null);
+  }
+
+  function tickClock() {
+    if (!clockStarted || timeSetting <= 0 || gameOver) return;
+    clocks[game.side] = Math.max(0, clocks[game.side] - 1);
+    if (clocks[game.side] <= 0) {
+      const loser = game.side;
+      clocks[loser] = 0;
+      setGameOver({ over: true, reason: 'timeout', winner: opposite(loser) });
+      showToast('Время вышло.');
+      return;
+    }
+    renderClocks();
+  }
+
+  function openInfo(title) {
+    document.getElementById('modalTitle').textContent = title || 'Честная игра — в основе.';
+    infoModal.classList.remove('is-hidden');
+    document.getElementById('modalOk').focus();
+  }
+  function closeInfo() { infoModal.classList.add('is-hidden'); }
+
+  function bindEvents() {
+    boardElement.addEventListener('click', onBoardClick);
+    boardElement.addEventListener('dragstart', onDragStart);
+    boardElement.addEventListener('dragover', onDragOver);
+    boardElement.addEventListener('drop', onDrop);
+    boardElement.addEventListener('dragend', () => { selectedSquare = null; selectedMoves = []; renderBoard(); });
+
+    botListElement.addEventListener('click', event => {
+      const button = event.target.closest('.bot-choice');
+      if (!button) return;
+      const level = Number(button.dataset.level);
+      if (level === selectedLevel) return;
+      selectedLevel = level;
+      newGame(true);
+    });
+
+    document.querySelectorAll('.color-option').forEach(button => button.addEventListener('click', () => {
+      const nextColor = button.dataset.color;
+      if (nextColor === userColor) return;
+      userColor = nextColor;
+      botColor = opposite(userColor);
+      newGame(true);
+    }));
+
+    document.getElementById('timeControl').addEventListener('change', event => {
+      timeSetting = Number(event.target.value) || 0;
+      newGame(true);
+    });
+    document.getElementById('startGame').addEventListener('click', () => newGame(true));
+    document.getElementById('resultNewGame').addEventListener('click', () => newGame(true));
+
+    document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+      const action = button.dataset.action;
+      if (action === 'undo') undoTurn();
+      else if (action === 'flip') flipBoard();
+      else if (action === 'hint') requestHint();
+      else if (action === 'resign') resign();
+      else if (action === 'sound') {
+        soundEnabled = !soundEnabled;
+        updateSoundButton();
+        savePreferences();
+        if (soundEnabled) playSound('toggle');
+      }
+      else if (action === 'help') openInfo();
+    }));
+    document.getElementById('closeModal').addEventListener('click', closeInfo);
+    document.getElementById('modalOk').addEventListener('click', closeInfo);
+    infoModal.addEventListener('click', event => { if (event.target === infoModal) closeInfo(); });
+    promotionOptionsElement.addEventListener('click', event => {
+      const button = event.target.closest('[data-promotion]');
+      if (!button || !pendingPromotion) return;
+      const type = button.dataset.promotion;
+      const move = Core.getLegalMoves(game).find(candidate => candidate.from === pendingPromotion.from && candidate.to === pendingPromotion.to && candidate.promotion === type);
+      promotionModal.classList.add('is-hidden');
+      pendingPromotion = null;
+      if (move) applyMove(move, 'player');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        if (!infoModal.classList.contains('is-hidden')) closeInfo();
+        if (!promotionModal.classList.contains('is-hidden')) closePromotion();
+      }
+    });
+
+    document.querySelectorAll('[data-nav]').forEach(button => button.addEventListener('click', () => {
+      const section = button.dataset.nav;
+      document.querySelectorAll('[data-nav]').forEach(item => item.classList.toggle('is-active', item === button));
+      if (section === 'play') window.scrollTo({ top: 0, behavior: 'smooth' });
+      else if (section === 'bots') document.getElementById('setupCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else if (section === 'fairplay') {
+        openInfo('Fair Play появится скоро.');
+      } else if (section === 'stats') {
+        showToast('Статистика и история партий появятся в будущей версии.');
+      }
+    }));
+  }
+
+  function init() {
+    readPreferences();
+    buildBotList();
+    updateProfileDetails();
+    updateSoundButton();
+    bindEvents();
+    worker = createWorker();
+    renderAll();
+    window.setInterval(tickClock, 1000);
+  }
+
+  init();
+})();

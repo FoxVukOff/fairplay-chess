@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f2">
+  <meta name="description" content="FairPlay Chess создан вокруг идеи честной игры: античит в разработке, пока доступны шахматы против ботов.">
+  <title>FairPlay Chess — играй честно</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Основная навигация">
+      <a class="brand" href="#top" aria-label="FairPlay Chess — главная">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <path d="M20 3.5 34 9v9.7c0 8.4-5.8 14.7-14 18.2C11.8 33.4 6 27.1 6 18.7V9L20 3.5Z" fill="currentColor" opacity=".13"/>
+            <path d="M20 4.8 32.5 9.7v9c0 7.6-5.1 13.3-12.5 16.6C12.6 32 7.5 26.3 7.5 18.7v-9L20 4.8Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="m14.3 20.4 3.8 3.7 7.8-8.1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-name">fairplay<span>.</span></span>
+          <span class="brand-caption">CHESS PLATFORM</span>
+        </span>
+      </a>
+
+      <div class="sidebar-section-label">МЕНЮ</div>
+      <nav class="sidebar-nav">
+        <button class="nav-link is-active" type="button" data-nav="play">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h6v6h-6zM13.5 5.5h6v6h-6zM4.5 14.5h6v6h-6zM13.5 14.5h6v6h-6z"/></svg>
+          <span>Играть</span><span class="nav-active-mark"></span>
+        </button>
+        <button class="nav-link" type="button" data-nav="bots">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v2M8.5 6h7a4 4 0 0 1 4 4v6.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V10a4 4 0 0 1 4-4Z"/><path d="M8.5 11v2M15.5 11v2M9 16h6M3 11v4M21 11v4"/></svg>
+          <span>Соперники</span>
+        </button>
+        <button class="nav-link" type="button" data-nav="fairplay">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3Z"/><path d="m8.7 12 2.2 2.2 4.6-4.8"/></svg>
+          <span>Fair Play</span><span class="nav-soon">СКОРО</span>
+        </button>
+        <button class="nav-link" type="button" data-nav="stats">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V11M12 16V5.5M17.5 16V8.5"/></svg>
+          <span>Статистика</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <section class="sidebar-promo" aria-label="Fair Play скоро">
+        <div class="promo-topline">
+          <span class="promo-shield" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg>
+          </span>
+          <span>FAIR PLAY SYSTEM</span>
+        </div>
+        <h2>Ради честной<br>игры.</h2>
+        <p>Fair Play — причина, по которой создан проект. Античит сейчас в разработке.</p>
+        <div class="promo-progress"><span></span></div>
+        <div class="promo-foot"><span>АНТИЧИТ</span><span class="promo-coming">СКОРО</span></div>
+      </section>
+
+      <div class="sidebar-user">
+        <div class="guest-avatar">Г</div>
+        <div class="guest-copy"><strong>Гость</strong><span>Локальная сессия</span></div>
+        <span class="guest-dot" title="Игра работает в браузере"></span>
+      </div>
+    </aside>
+
+    <main class="main-content" id="top">
+      <header class="topbar">
+        <div class="breadcrumbs">
+          <span class="breadcrumb-brand">FAIRPLAY CHESS</span>
+          <span class="breadcrumb-slash">/</span>
+          <span class="breadcrumb-current">Игра против бота</span>
+        </div>
+        <div class="topbar-actions">
+          <span class="session-chip"><span></span> ЛОКАЛЬНАЯ ИГРА</span>
+          <button class="icon-button sound-toggle" type="button" id="soundToggle" data-action="sound" aria-label="Выключить звук" aria-pressed="true" title="Звук включён">
+            <svg class="sound-on-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
+            <svg class="sound-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
+          </button>
+          <button class="icon-button" type="button" data-action="help" aria-label="О проекте" title="О проекте">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9a2.3 2.3 0 1 1 3.9 1.7c-1.1 1-1.7 1.4-1.7 2.8M12 17h.01"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="page-wrap">
+        <section class="hero">
+          <div class="hero-copy">
+            <div class="hero-eyebrow"><span class="eyebrow-dot"></span> ШАХМАТЫ, ГДЕ ГЛАВНОЕ — ИГРА <span class="hero-index">01 <i>/</i> 03</span></div>
+            <h1>Играй <span>честно.</span><br><b>Думай на ход вперёд.</b></h1>
+            <p>Тренируйся с ботом своего уровня. Без рейтингового давления — только ты, доска и следующий точный ход.</p>
+          </div>
+          <div class="hero-status" role="note" aria-label="Fair Play появится позже">
+            <div class="hero-status-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5 27 8v7.6c0 6.6-4.5 11.5-11 14.4C9.5 27.1 5 22.2 5 15.6V8l11-4.5Z"/><path d="m11.4 16.2 3.1 3 6.2-6.5"/></svg>
+            </div>
+            <div class="hero-status-copy"><span>ПРОЕКТ СОЗДАН РАДИ FAIR PLAY</span><strong>Античит в разработке</strong><small>Пока доступны только партии с ИИ</small></div>
+            <span class="soon-pill">СКОРО</span>
+          </div>
+        </section>
+
+        <section class="game-layout" aria-label="Шахматная партия">
+          <div class="play-column">
+            <div class="opponent-bar">
+              <div class="player-identity">
+                <div class="player-avatar bot-avatar" id="botAvatar">♚</div>
+                <div class="player-info"><strong id="botName">Слон</strong><span id="botSubtitle">БОТ · СТРАТЕГ</span></div>
+                <span class="rating-pill" id="botRating">1500</span>
+              </div>
+              <div class="player-status-group"><div class="turn-indicator" id="turnIndicator"><span class="turn-light"></span><span id="turnLabel">ВАШ ХОД</span></div><div class="clock-display" id="botClock" aria-label="Часы соперника">10:00</div></div>
+            </div>
+
+            <div class="board-shell" id="boardShell">
+              <div class="board" id="board" role="grid" aria-label="Шахматная доска"></div>
+              <div class="result-overlay is-hidden" id="resultOverlay" aria-live="polite">
+                <div class="result-card">
+                  <div class="result-mark" id="resultMark">♔</div>
+                  <span class="result-eyebrow" id="resultEyebrow">ПАРТИЯ ОКОНЧЕНА</span>
+                  <h2 id="resultTitle">Хорошая игра!</h2>
+                  <p id="resultText">Можно начать новую партию.</p>
+                  <button class="result-button" type="button" id="resultNewGame">Сыграть ещё <span>↗</span></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="user-bar">
+              <div class="player-identity">
+                <div class="player-avatar user-avatar" id="userAvatar">♙</div>
+                <div class="player-info"><strong>Ты</strong><span id="userSideLabel">БЕЛЫЕ · ГОСТЬ</span></div>
+                <span class="you-tag">ЭТО ТЫ</span>
+              </div>
+              <div class="clock-display" id="userClock" aria-label="Твои часы">—:——</div>
+            </div>
+
+            <div class="board-toolbar" aria-label="Действия с партией">
+              <button class="tool-button" type="button" data-action="undo" title="Отменить последний ход">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8 4.5 12 9 16M5 12h8a6 6 0 0 1 6 6"/></svg><span>Отменить</span>
+              </button>
+              <button class="tool-button" type="button" data-action="flip" title="Перевернуть доску">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14M15 4l3 3-3 3M20 17H6M9 14l-3 3 3 3"/></svg><span>Перевернуть</span>
+              </button>
+              <button class="tool-button" type="button" data-action="hint" title="Показать подсказку">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.2 14.5a6 6 0 1 1 7.6 0c-.9.7-1.3 1.4-1.4 2.5h-4.8c-.1-1.1-.5-1.8-1.4-2.5Z"/><path d="M12 7v4M10.5 9h3"/></svg><span>Подсказка</span>
+              </button>
+              <button class="tool-button resign-button" type="button" data-action="resign" title="Сдаться">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h12l-2.2 4L17 13H5"/></svg><span>Сдаться</span>
+              </button>
+            </div>
+            <div class="play-disclaimer"><span class="disclaimer-dot"></span> Fair Play — цель проекта; античит в разработке. Сейчас можно играть с ИИ.</div>
+          </div>
+
+          <aside class="right-column">
+            <section class="panel-card setup-card" id="setupCard">
+              <div class="panel-heading">
+                <div><span class="panel-kicker">01 / СОПЕРНИК</span><h2>Выбери уровень</h2></div>
+                <span class="bot-label"><span>✦</span> БОТЫ</span>
+              </div>
+              <div class="bot-list" id="botList" aria-label="Уровень сложности бота"></div>
+
+              <div class="settings-divider"></div>
+              <div class="setting-group">
+                <div class="setting-heading"><span>ТВОЙ ЦВЕТ</span><span class="setting-hint">Выбери сторону</span></div>
+                <div class="color-switch" role="group" aria-label="Выбери цвет фигур">
+                  <button type="button" class="color-option is-selected" data-color="w"><span class="color-piece white-piece">♙</span> Белыми</button>
+                  <button type="button" class="color-option" data-color="b"><span class="color-piece black-piece">♟</span> Чёрными</button>
+                </div>
+              </div>
+              <div class="setting-group time-setting">
+                <label class="setting-heading" for="timeControl"><span>КОНТРОЛЬ ВРЕМЕНИ</span><span class="setting-hint">На партию</span></label>
+                <div class="select-shell">
+                  <select id="timeControl" aria-label="Контроль времени">
+                    <option value="0">Без часов</option>
+                    <option value="180">3 минуты</option>
+                    <option value="300">5 минут</option>
+                    <option value="600" selected>10 минут</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                </div>
+              </div>
+
+              <button class="primary-button" type="button" id="startGame">
+                <span class="button-chess">♘</span><span>Новая партия</span><span class="button-arrow">↗</span>
+              </button>
+              <div class="local-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Без регистрации. Партия остаётся у тебя.</span></div>
+            </section>
+
+            <section class="panel-card history-card">
+              <div class="history-heading">
+                <div><span class="panel-kicker">02 / ПАРТИЯ</span><h2>Ходы</h2></div>
+                <span class="move-counter" id="moveCount">0</span>
+              </div>
+              <div class="history-columns"><span>№</span><span>БЕЛЫЕ</span><span>ЧЁРНЫЕ</span></div>
+              <div class="history-list" id="moveHistory" aria-live="polite">
+                <div class="empty-history" id="emptyHistory"><span class="empty-history-icon">♘</span><span>Первые ходы появятся здесь</span></div>
+              </div>
+            </section>
+
+            <section class="panel-card fairplay-card" role="note">
+              <div class="fairplay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
+              <div class="fairplay-card-copy"><span class="panel-kicker">03 / СМЫСЛ ПРОЕКТА</span><h3>Fair Play — причина, по которой мы здесь</h3><p>Проект создан вокруг честной игры. Главный античит в разработке; пока доступны только партии против ИИ.</p></div>
+              <span class="fairplay-card-tag">СКОРО</span>
+            </section>
+          </aside>
+        </section>
+
+        <footer class="page-footer"><span>FAIRPLAY CHESS <i>·</i> БЕТА</span><span>Сначала честная игра. Потом — всё остальное.</span></footer>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-backdrop is-hidden" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="info-modal">
+      <button class="modal-close" type="button" id="closeModal" aria-label="Закрыть">×</button>
+      <div class="modal-mark" aria-hidden="true">♘</div>
+      <span class="panel-kicker">FAIRPLAY CHESS · БЕТА</span>
+      <h2 id="modalTitle">Честная игра — в основе.</h2>
+      <p>FairPlay Chess создан именно ради честной игры: главная функция проекта — встроенный Fair Play-античит. Сейчас он в разработке и в этой версии ещё не реализован. Пока доступны только шахматы против ботов, выбор сложности и локальная партия прямо в браузере.</p>
+      <div class="modal-facts"><span><i></i> Без регистрации</span><span><i></i> Игра против ИИ</span><span><i></i> Fair Play — скоро</span></div>
+      <button class="primary-button modal-ok" type="button" id="modalOk">Понятно <span class="button-arrow">↗</span></button>
+    </div>
+  </div>
+
+  <div class="promotion-backdrop is-hidden" id="promotionModal" role="dialog" aria-modal="true" aria-labelledby="promotionTitle">
+    <div class="promotion-card">
+      <span class="panel-kicker">ПОСЛЕДНИЙ РЯД</span>
+      <h2 id="promotionTitle">Во что превратить пешку?</h2>
+      <div class="promotion-options" id="promotionOptions"></div>
+    </div>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
