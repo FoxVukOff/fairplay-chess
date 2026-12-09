@@ -255,7 +255,8 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .color-option { min-height: 31px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #8a958a; cursor: pointer; font-size: 9px; font-weight: 700; transition: all .16s; }
 .color-option:hover { color: #485a49; }
 .color-option.is-selected { border-color: #e7ebe3; background: #fff; color: #405542; box-shadow: 0 1px 3px rgba(39,55,39,.05); }
-.color-piece { font-family: "DejaVu Sans", serif; font-size: 17px; line-height: 1; }
+.color-piece { width: 16px; height: 18px; display: inline-grid; place-items: center; font-family: "DejaVu Sans", serif; font-size: 17px; line-height: 1; }
+.color-piece .piece-art { width: 15px; height: 17px; display: block; }
 .white-piece { color: #fffef5; text-shadow: -1px 0 #758173, 0 1px #758173, 1px 0 #758173, 0 -1px #758173; }
 .black-piece { color: #37473a; }
 .select-shell { position: relative; }
@@ -469,6 +470,21 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .sound-toggle.is-muted { color: #b1b8b0; background: #f5f6f3; }
 .sound-toggle:not(.is-muted) { color: #55734b; }
 .sound-toggle:not(.is-muted):hover { border-color: #cddac2; background: #f7faf3; }
+.piece {
+  width: 87%;
+  height: 87%;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  font-size: 0;
+  transform: translateY(-1%);
+}
+.piece .piece-art { width: 100%; height: 100%; display: block; overflow: visible; }
+.piece.white-piece .piece-art { filter: drop-shadow(0 2px 1.4px rgba(29, 42, 30, .43)); }
+.piece.black-piece .piece-art { filter: drop-shadow(0 2px 1.3px rgba(18, 27, 21, .4)); }
+.player-avatar .piece-art { width: 26px; height: 30px; display: block; filter: drop-shadow(0 1px 1px rgba(20, 30, 22, .26)); }
+.bot-avatar-mini .piece-art { width: 22px; height: 26px; display: block; filter: drop-shadow(0 1px 1px rgba(18, 27, 21, .35)); }
+.promo-piece .piece-art { width: 43px; height: 49px; display: block; filter: drop-shadow(0 2px 1px rgba(27, 40, 29, .25)); }
 @media (max-width: 460px) {
   .board-shell { border-width: 6px; border-radius: 10px; }
 }
