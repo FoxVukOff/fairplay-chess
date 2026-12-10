@@ -7,6 +7,8 @@
   const BQ = 8;
   const INF = 1_000_000;
   const MATE = 100_000;
+  const MAX_PLY = 64;
+  const MAX_QUIESCENCE_DEPTH = 8;
   const VALUES = { p: 100, n: 320, b: 335, r: 500, q: 900, k: 0 };
   const KNIGHT_STEPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
   const KING_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -247,9 +249,36 @@
     };
   }
 
-  function getLegalMoves(state) {
+  function makeNullMove(state) {
+    return {
+      board: state.board,
+      side: other(state.side),
+      castling: state.castling,
+      ep: -1,
+      halfmove: state.halfmove + 1,
+      fullmove: state.fullmove + (state.side === 'b' ? 1 : 0)
+    };
+  }
+
+  function hasNullMoveMaterial(state) {
+    let material = 0;
+    let pawns = 0;
+    let majorPiece = false;
+    for (const piece of state.board) {
+      if (!piece || pieceColor(piece) !== state.side) continue;
+      const type = piece.toLowerCase();
+      if (type === 'p') pawns++;
+      else if (type !== 'k') {
+        material += VALUES[type] || 0;
+        if (type === 'r' || type === 'q') majorPiece = true;
+      }
+    }
+    return material >= 600 && (majorPiece || pawns > 0);
+  }
+
+  function getLegalMoves(state, capturesOnly) {
     const color = state.side;
-    const pseudo = generatePseudoMoves(state, false);
+    const pseudo = generatePseudoMoves(state, Boolean(capturesOnly));
     const legal = [];
     for (const move of pseudo) {
       const next = makeMove(state, move);
@@ -438,7 +467,19 @@
   function stateKey(state) {
     let placement = '';
     for (let i = 0; i < 64; i++) placement += state.board[i] || '.';
-    return placement + state.side + state.castling + ':' + state.ep;
+    return placement + state.side + state.castling + ':' + state.ep + ':' + Math.min(100, state.halfmove || 0);
+  }
+
+  function scoreToTable(score, ply) {
+    if (score > MATE - MAX_PLY) return score + ply;
+    if (score < -MATE + MAX_PLY) return score - ply;
+    return score;
+  }
+
+  function scoreFromTable(score, ply) {
+    if (score > MATE - MAX_PLY) return score - ply;
+    if (score < -MATE + MAX_PLY) return score + ply;
+    return score;
   }
 
   const NODE_LIMIT = {};
@@ -446,17 +487,31 @@
     visitNode(ctx);
     if (state.halfmove >= 100 || insufficientMaterial(state)) return 0;
     const checked = isInCheck(state, state.side);
-    const moves = getLegalMoves(state);
-    if (moves.length === 0) return checked ? -MATE + ply : 0;
+    let candidates;
 
-    if (!checked) {
+    if (checked) {
+      candidates = getLegalMoves(state);
+      if (candidates.length === 0) return -MATE + ply;
+      if (qdepth >= MAX_QUIESCENCE_DEPTH) {
+        let best = -INF;
+        for (const move of candidates) {
+          const next = makeMove(state, move);
+          const replies = getLegalMoves(next);
+          const score = replies.length === 0 && isInCheck(next, next.side)
+            ? MATE - ply - 1
+            : replies.length === 0 ? 0 : -evaluate(next);
+          if (score > best) best = score;
+        }
+        return best;
+      }
+    } else {
       const standPat = evaluate(state);
       if (standPat >= beta) return standPat;
       if (standPat > alpha) alpha = standPat;
+      if (qdepth >= MAX_QUIESCENCE_DEPTH) return getLegalMoves(state).length ? alpha : 0;
+      candidates = getLegalMoves(state, true);
+      if (candidates.length === 0) return getLegalMoves(state).length ? alpha : 0;
     }
-    if (qdepth >= 5) return checked ? evaluate(state) - 55 : alpha;
-    const candidates = checked ? moves : moves.filter(move => isCapture(state, move) || move.promotion);
-    if (!candidates.length) return alpha;
 
     orderMoves(state, candidates, null, ctx, ply);
     for (const move of candidates) {
@@ -467,7 +522,7 @@
     return alpha;
   }
 
-  function negamax(state, depth, alpha, beta, ply, ctx) {
+  function negamax(state, depth, alpha, beta, ply, ctx, allowNullMove) {
     visitNode(ctx);
     if (state.halfmove >= 100 || insufficientMaterial(state)) return 0;
 
@@ -476,9 +531,10 @@
     const originalBeta = beta;
     const cached = ctx.table.get(key);
     if (cached && cached.depth >= depth) {
-      if (cached.flag === 'exact') return cached.score;
-      if (cached.flag === 'lower' && cached.score >= beta) return cached.score;
-      if (cached.flag === 'upper' && cached.score <= alpha) return cached.score;
+      const cachedScore = scoreFromTable(cached.score, ply);
+      if (cached.flag === 'exact') return cachedScore;
+      if (cached.flag === 'lower' && cachedScore >= beta) return cachedScore;
+      if (cached.flag === 'upper' && cachedScore <= alpha) return cachedScore;
     }
 
     const checked = isInCheck(state, state.side);
@@ -486,6 +542,22 @@
     const moves = getLegalMoves(state);
     if (moves.length === 0) return checked ? -MATE + ply : 0;
     const searchDepth = depth + (checked && depth < 5 ? 1 : 0);
+
+    if (allowNullMove !== false && depth >= 3 && !checked && state.halfmove < 90 &&
+        beta > -MATE + MAX_PLY && beta < MATE - MAX_PLY && hasNullMoveMaterial(state)) {
+      const reduction = 2 + Math.floor(depth / 4);
+      const nullState = makeNullMove(state);
+      const nullScore = -negamax(nullState, Math.max(0, depth - 1 - reduction), -beta, -beta + 1, ply + 1, ctx, false);
+      if (nullScore >= beta) {
+        if (depth >= 6) {
+          const verified = negamax(state, depth - 1 - reduction, beta - 1, beta, ply, ctx, false);
+          if (verified >= beta) return verified;
+        } else {
+          return nullScore;
+        }
+      }
+    }
+
     const ordered = orderMoves(state, moves, cached && cached.bestMove, ctx, ply);
     let best = -INF;
     let bestMove = null;
@@ -522,7 +594,7 @@
     let flag = 'exact';
     if (best <= originalAlpha) flag = 'upper';
     else if (best >= originalBeta) flag = 'lower';
-    if (ctx.table.size < 220_000) ctx.table.set(key, { depth, score: best, flag, bestMove });
+    if (ctx.table.size < 220_000) ctx.table.set(key, { depth, score: scoreToTable(best, ply), flag, bestMove });
     return best;
   }
 
@@ -535,8 +607,8 @@
     const config = {
       2: { depth: 1, nodes: 12_000, timeMs: 180, noise: 190 },
       3: { depth: 2, nodes: 65_000, timeMs: 420, noise: 82 },
-      4: { depth: 4, nodes: 360_000, timeMs: 1_050, noise: 24 },
-      5: { depth: 5, nodes: 1_100_000, timeMs: 1_850, noise: 5 }
+      4: { depth: 5, nodes: 360_000, timeMs: 1_050, noise: 24 },
+      5: { depth: 6, nodes: 1_100_000, timeMs: 1_850, noise: 5 }
     }[difficulty];
     const ctx = {
       nodes: 0,
@@ -547,30 +619,58 @@
       history: Object.create(null)
     };
     let bestCompleted = legal[0];
+    let principalMove = legal[0];
+    let previousScore = 0;
     let completedScores = null;
 
     for (let depth = 1; depth <= config.depth; depth++) {
-      const rootScores = [];
-      let alpha = -INF;
+      let rootScores = null;
       try {
-        const ordered = orderMoves(state, legal.slice(), bestCompleted, ctx, 0);
-        for (let index = 0; index < ordered.length; index++) {
-          const move = ordered[index];
-          const next = makeMove(state, move);
-          let score;
-          if (index === 0) {
-            score = -negamax(next, depth - 1, -INF, INF, 1, ctx);
-          } else {
-            score = -negamax(next, depth - 1, -alpha - 1, -alpha, 1, ctx);
-            const refineMargin = Math.max(12, config.noise * 1.5);
-            if (score >= alpha - refineMargin) score = -negamax(next, depth - 1, -INF, INF, 1, ctx);
+        let window = depth === 1 ? INF : Math.max(25, config.noise * 2);
+        while (!rootScores) {
+          const rootAlpha = depth === 1 ? -INF : Math.max(-INF, previousScore - window);
+          const rootBeta = depth === 1 ? INF : Math.min(INF, previousScore + window);
+          const attemptScores = [];
+          let alpha = rootAlpha;
+          let rootCutoff = false;
+          const ordered = orderMoves(state, legal.slice(), principalMove, ctx, 0);
+
+          for (let index = 0; index < ordered.length; index++) {
+            const move = ordered[index];
+            const next = makeMove(state, move);
+            let score;
+            if (index === 0) {
+              score = -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
+            } else {
+              score = -negamax(next, depth - 1, -alpha - 1, -alpha, 1, ctx);
+              const refineMargin = Math.max(12, config.noise * 1.5);
+              if (score >= alpha - refineMargin && score < rootBeta) {
+                score = -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
+              }
+            }
+            attemptScores.push({ move, score });
+            if (score > alpha) alpha = score;
+            if (alpha >= rootBeta) { rootCutoff = true; break; }
           }
-          rootScores.push({ move, score });
-          if (score > alpha) alpha = score;
+
+          const top = attemptScores.length
+            ? Math.max.apply(null, attemptScores.map(item => item.score))
+            : -INF;
+          const failedLow = depth > 1 && rootAlpha > -INF && top <= rootAlpha;
+          const failedHigh = depth > 1 && rootBeta < INF && (rootCutoff || top >= rootBeta);
+          if (failedLow || failedHigh) {
+            window = Math.min(INF * 2, window * 2);
+            continue;
+          }
+          if (attemptScores.length !== legal.length) break;
+          rootScores = attemptScores;
         }
-        if (rootScores.length !== legal.length) break;
+
+        if (!rootScores) break;
         completedScores = rootScores;
         const top = Math.max.apply(null, rootScores.map(item => item.score));
+        previousScore = top;
+        principalMove = rootScores.find(item => item.score === top).move;
         const finalists = rootScores.filter(item => item.score >= top - Math.max(0, config.noise * .65));
         bestCompleted = finalists[Math.floor(Math.random() * finalists.length)].move;
         if (Math.abs(top) > MATE - 100) break;

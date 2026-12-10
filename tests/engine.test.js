@@ -53,6 +53,22 @@ assert.deepEqual(
   ['B', 'N', 'Q', 'R'],
   'promotion offers queen, rook, bishop, and knight'
 );
+assert.deepEqual(
+  Chess.getLegalMoves(promotionPosition, true).filter(move => move.from === square('a7') && move.to === square('a8')).map(move => move.promotion).sort(),
+  ['B', 'N', 'Q', 'R'],
+  'quiescence move generation keeps quiet promotions'
+);
+
+const mateInOne = { board: Array(64).fill(null), side: 'w', castling: 0, ep: -1, halfmove: 0, fullmove: 1 };
+mateInOne.board[square('f6')] = 'K';
+mateInOne.board[square('g6')] = 'Q';
+mateInOne.board[square('h8')] = 'k';
+const matingMove = Chess.chooseMove(mateInOne, 2);
+assert.equal(Chess.squareName(matingMove.from), 'g6', 'bot finds the mating queen move');
+assert.equal(Chess.squareName(matingMove.to), 'g7', 'bot finds mate in one');
+const afterMate = Chess.makeMove(mateInOne, matingMove);
+assert.equal(Chess.isInCheck(afterMate, 'b'), true, 'mating move gives check');
+assert.equal(Chess.getLegalMoves(afterMate).length, 0, 'mating move leaves no legal reply');
 
 for (let level = 1; level <= 5; level++) {
   const move = Chess.chooseMove(initial, level);
@@ -61,4 +77,4 @@ for (let level = 1; level <= 5; level++) {
     (candidate.promotion || '') === (move.promotion || '')), `bot level ${level} returns a legal move`);
 }
 
-console.log('Chess engine checks passed: opening move count, perft, castling, en passant, mate, promotion, and bot levels 1–5.');
+console.log('Chess engine checks passed: perft, castling, en passant, promotions, mate-in-one, and bot levels 1–5.');

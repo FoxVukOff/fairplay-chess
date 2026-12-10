@@ -503,7 +503,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .announcement-slide { min-width: 0; flex: 0 0 100%; display: flex; align-items: flex-start; gap: 8px; padding: 1px 1px 2px; }
 .announcement-icon { width: 29px; height: 29px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; background: #edf3e3; color: #69894b; font-family: "DejaVu Sans", serif; font-size: 19px; line-height: 1; }
 .announcement-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
-.bot-announcement-icon { background: #eef1e9; color: #5c7452; }
+.stats-announcement-icon { background: #eef1e9; color: #5c7452; }
 .announcement-copy { min-width: 0; }
 .announcement-copy strong { display: block; margin-top: 1px; color: #455646; font-size: 9px; font-weight: 750; line-height: 1.3; }
 .announcement-copy p { margin: 4px 0 0; color: #7f8b7f; font-size: 9px; line-height: 1.45; }
@@ -529,7 +529,6 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .announcement-slide { gap: 10px; padding: 2px; }
   .announcement-icon { width: 34px; height: 34px; border-radius: 10px; }
   .announcement-icon svg { width: 18px; height: 18px; }
-  .bot-announcement-icon { font-size: 22px; }
   .announcement-copy strong { font-size: 12px; }
   .announcement-copy p { font-size: 11px; line-height: 1.5; }
   .announcement-controls { margin-top: 10px; }
