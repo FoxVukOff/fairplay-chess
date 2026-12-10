@@ -4,17 +4,18 @@
   const Core = window.ChessCore;
   const Stats = window.ChessStats;
   const BOT_PROFILES = [
-    { level: 1, name: 'Пешка', style: 'Начинающий', note: 'Оценивает один ход, сохраняя лёгкую случайность', rating: 400, piece: 'P' },
-    { level: 2, name: 'Конь', style: 'Любитель', note: 'Считает простую тактику', rating: 800, piece: 'N' },
-    { level: 3, name: 'Слон', style: 'Стратег', note: 'Видит короткие комбинации', rating: 1400, piece: 'B' },
-    { level: 4, name: 'Ладья', style: 'Эксперт', note: 'Глубже считает и защищается', rating: 1900, piece: 'R' },
-    { level: 5, name: 'Ферзь', style: 'Мастер', note: 'Максимум расчёта, минимум случайности', rating: 2300, piece: 'Q' }
+    { level: 1, name: 'Пешка', style: 'Начинающий', tagline: 'Спокойный старт', note: 'Мягкая игра и немного случайности', description: 'Подходит, чтобы освоиться с доской и спокойно продумать план. Играет проще остальных и иногда выбирает неожиданный ход.', rating: 400, piece: 'P' },
+    { level: 2, name: 'Конь', style: 'Любитель', tagline: 'Чуть больше тактики', note: 'Замечает простые тактические удары', description: 'Уже замечает очевидные взятия и короткие угрозы. Хороший следующий шаг, если хочется тренировать внимание без слишком жёсткого давления.', rating: 800, piece: 'N' },
+    { level: 3, name: 'Слон', style: 'Стратег', tagline: 'Ровный соперник', note: 'Сбалансированная игра на несколько ходов', description: 'Сочетает тактику с развитием фигур и умеет просчитывать короткие варианты. Универсальный выбор для регулярных партий.', rating: 1400, piece: 'B' },
+    { level: 4, name: 'Ладья', style: 'Эксперт', tagline: 'Точная защита', note: 'Глубже считает и бережёт материал', description: 'Лучше замечает опасности, считает глубже и наказывает за неточные размены. Потребует аккуратной игры и хорошего плана.', rating: 1900, piece: 'R' },
+    { level: 5, name: 'Ферзь', style: 'Мастер', tagline: 'Серьёзный вызов', note: 'Глубокий поиск, минимум случайности', description: 'Самый сильный соперник: глубже анализирует варианты и почти не полагается на случайность. Проверь с ним тактику, терпение и точность.', rating: 2300, piece: 'Q' }
   ];
   const PIECE_NAMES = { p: 'пешка', n: 'конь', b: 'слон', r: 'ладья', q: 'ферзь', k: 'король' };
   const SAN_LETTERS = { n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
 
   const boardElement = document.getElementById('board');
   const botListElement = document.getElementById('botList');
+  const rivalShowcaseElement = document.getElementById('rivalShowcase');
   const moveHistoryElement = document.getElementById('moveHistory');
   const toastElement = document.getElementById('toast');
   const promotionModal = document.getElementById('promotionModal');
@@ -200,8 +201,30 @@
       return `<button class="bot-choice${profile.level === selectedLevel ? ' is-selected' : ''}" type="button" data-level="${profile.level}" aria-pressed="${profile.level === selectedLevel}">
         <span class="bot-avatar-mini" aria-hidden="true">${glyph(profile.piece)}</span>
         <span class="bot-choice-copy"><strong>${profile.name} <small>· ${profile.style}</small></strong><small>${profile.note}</small></span>
-        <span class="bot-choice-side"><span class="bot-level-number">УРОВЕНЬ ${String(profile.level).padStart(2, '0')}</span><span class="bot-bars" aria-hidden="true">${bars}</span></span>
+        <span class="bot-choice-side"><span class="bot-level-number">УРОВЕНЬ ${String(profile.level).padStart(2, '0')}</span><span class="bot-rating-mini">≈ ${profile.rating}</span><span class="bot-bars" aria-hidden="true">${bars}</span></span>
       </button>`;
+    }).join('');
+  }
+
+  function buildRivalShowcase() {
+    if (!rivalShowcaseElement) return;
+    rivalShowcaseElement.innerHTML = BOT_PROFILES.map(profile => {
+      const bars = Array.from({ length: 5 }, (_, index) => `<i${index < profile.level ? ' class="filled"' : ''}></i>`).join('');
+      return `<article class="rival-profile-card rival-level-${profile.level}${profile.level === selectedLevel ? ' is-selected' : ''}" data-level="${profile.level}" role="listitem">
+        <div class="rival-portrait-stage" aria-hidden="true">
+          <span class="rival-portrait-index">СОПЕРНИК · ${String(profile.level).padStart(2, '0')}</span>
+          <span class="rival-portrait-piece">${glyph(profile.piece)}</span>
+          <span class="rival-rating-badge">≈ ${profile.rating}</span>
+          <span class="rival-selected-flag"${profile.level === selectedLevel ? '' : ' hidden'}>ВЫБРАН</span>
+        </div>
+        <div class="rival-profile-copy">
+          <div class="rival-style-line"><span>${profile.style.toUpperCase()}</span><span>УРОВЕНЬ ${String(profile.level).padStart(2, '0')}</span></div>
+          <h2 id="rivalName${profile.level}">${profile.name}</h2>
+          <strong class="rival-tagline">${profile.tagline}</strong>
+          <p>${profile.description}</p>
+          <div class="rival-strength"><span>СИЛА</span><span class="bot-bars" role="img" aria-label="Сила: ${profile.level} из 5">${bars}</span><span>${profile.level} / 5</span></div>
+        </div>
+      </article>`;
     }).join('');
   }
 
@@ -211,10 +234,6 @@
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botAvatar').textContent = glyph(profile.piece);
-    document.getElementById('currentOpponentGlyph').textContent = glyph(profile.piece);
-    document.getElementById('currentOpponentName').textContent = profile.name;
-    document.getElementById('currentOpponentLevel').textContent = `БОТ · ${profile.style.toUpperCase()}`;
-    document.getElementById('currentOpponentRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('userAvatar').textContent = glyph('P');
     document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
     document.querySelectorAll('.bot-choice').forEach(button => {
@@ -222,10 +241,18 @@
       button.classList.toggle('is-selected', selected);
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
+    document.querySelectorAll('.rival-profile-card').forEach(card => {
+      const cardProfile = profileFor(Number(card.dataset.level));
+      const selected = cardProfile.level === selectedLevel;
+      card.classList.toggle('is-selected', selected);
+      card.setAttribute('aria-label', `${cardProfile.name}, ${cardProfile.style}, уровень ${cardProfile.level} из 5${selected ? ', выбран на вкладке «Играть»' : ''}`);
+      const flag = card.querySelector('.rival-selected-flag');
+      if (flag) flag.hidden = !selected;
+    });
     document.querySelectorAll('.color-option').forEach(button => {
       const selected = button.dataset.color === userColor;
       const pieceIcon = button.querySelector('.color-piece');
-      if (pieceIcon) pieceIcon.textContent = glyph('P');
+      if (pieceIcon) pieceIcon.textContent = button.dataset.color === 'w' ? '♙' : '♟';
       button.classList.toggle('is-selected', selected);
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
@@ -317,10 +344,6 @@
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botName').textContent = profile.name;
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
-    document.getElementById('currentOpponentGlyph').textContent = glyph(profile.piece);
-    document.getElementById('currentOpponentName').textContent = profile.name;
-    document.getElementById('currentOpponentLevel').textContent = `БОТ · ${profile.style.toUpperCase()}`;
-    document.getElementById('currentOpponentRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
   }
 
@@ -1274,6 +1297,7 @@
     readPreferences();
     localGameStats = readLocalStats();
     buildBotList();
+    buildRivalShowcase();
     updateProfileDetails();
     updateSoundButton();
     bindEvents();
