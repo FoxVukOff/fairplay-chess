@@ -339,16 +339,16 @@
             </div>
             <div class="dev-audit-card">
               <div class="dev-audit-copy">
-                <span class="panel-kicker">ЛОКАЛЬНАЯ ПРОВЕРКА · ЭТА ПАРТИЯ</span>
-                <strong>Целостность записи ходов</strong>
-                <p>Движок заново проиграет ходы и сравнит результат с доской.</p>
+                <span class="panel-kicker">ЛОКАЛЬНАЯ АВТОСВЕРКА · ЭТА ПАРТИЯ</span>
+                <strong>Журнал ходов сверяется автоматически</strong>
+                <p>Проверка обновляется после каждого хода, отмены и начала новой партии.</p>
               </div>
-              <button class="dev-audit-button" type="button" id="runFairplayAudit">Проверить партию <span aria-hidden="true">↗</span></button>
+              <span class="dev-audit-auto"><i aria-hidden="true"></i> АВТО</span>
             </div>
             <div class="dev-audit-status" id="fairplayAuditStatus" data-state="idle" role="status" aria-live="polite">
-              <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Проверка ещё не запускалась</strong>
+              <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Автосверка ожидает Dev Mode</strong>
             </div>
-            <p class="dev-audit-summary" id="fairplayAuditSummary">Здесь появится результат сверки ходов.</p>
+            <p class="dev-audit-summary" id="fairplayAuditSummary">В Dev Mode журнал будет сверяться сам после каждого хода.</p>
 
             <div class="visibility-audit-card">
               <div class="visibility-audit-copy">

@@ -904,16 +904,14 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .dev-lab-heading p { max-width: 680px; margin: 0; color: #8d715d; font-size: 10px; line-height: 1.6; }
 .dev-mode-badge { flex: 0 0 auto; min-height: 31px; padding: 0 10px; border: 1px solid #e9c7ae; border-radius: 7px; background: rgba(255,255,255,.8); color: #9f4f25; cursor: pointer; font-size: 7px; font-weight: 850; letter-spacing: .6px; transition: background .16s, border-color .16s, transform .16s; }
 .dev-mode-badge:hover { transform: translateY(-1px); border-color: #dba57e; background: #fff; }
-.dev-mode-badge:focus-visible,
-.dev-audit-button:focus-visible { outline: 3px solid rgba(192, 91, 39, .3); outline-offset: 3px; }
+.dev-mode-badge:focus-visible { outline: 3px solid rgba(192, 91, 39, .3); outline-offset: 3px; }
 .dev-audit-card { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 18px; padding: 14px 15px; border: 1px solid #f0ded2; border-radius: 11px; background: rgba(255,255,255,.78); }
-.dev-audit-copy { min-width: 0; }
+.dev-audit-copy { min-width: 0; flex: 1; }
 .dev-audit-copy .panel-kicker { color: #a37558; }
 .dev-audit-copy > strong { display: block; margin-top: 5px; color: #513b2b; font-size: 11px; font-weight: 800; }
 .dev-audit-copy > p { margin: 4px 0 0; color: #8f7c6d; font-size: 9px; line-height: 1.5; }
-.dev-audit-button { min-height: 37px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; flex: 0 0 auto; padding: 0 13px; border: 0; border-radius: 8px; background: #a24d22; color: #fff; cursor: pointer; font-size: 9px; font-weight: 800; transition: background .16s, transform .16s; }
-.dev-audit-button:hover { transform: translateY(-1px); background: #843a18; }
-.dev-audit-button span { color: #ffd4af; font-size: 13px; }
+.dev-audit-auto { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto; padding: 0 9px; border: 1px solid #ecd2bd; border-radius: 7px; background: #fff4e9; color: #9b542c; font-size: 8px; font-weight: 850; letter-spacing: .65px; }
+.dev-audit-auto i { width: 6px; height: 6px; border-radius: 50%; background: #df874b; box-shadow: 0 0 0 3px rgba(223,135,75,.14); }
 .dev-audit-status { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #75543e; font-size: 9px; }
 .dev-audit-status strong { font-weight: 800; }
 .dev-audit-dot { width: 7px; height: 7px; border-radius: 50%; background: #c5a991; box-shadow: 0 0 0 3px rgba(197,169,145,.18); }
@@ -924,8 +922,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .dev-lab-disclaimer strong { color: #87451f; }
 @media (max-width: 760px) {
   .dev-lab-heading { flex-direction: column; gap: 12px; }
-  .dev-audit-card { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .dev-audit-button { width: 100%; }
+  .dev-audit-card { align-items: flex-start; gap: 12px; }
 }
 @media (max-width: 460px) {
   .dev-lab-panel { padding: 16px 13px; }

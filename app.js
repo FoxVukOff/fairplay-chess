@@ -27,7 +27,6 @@
   const faviconSvgElement = document.getElementById('siteFaviconSvg');
   const faviconIcoElement = document.getElementById('siteFaviconIco');
   const fairplayDevPanelElement = document.getElementById('fairplayDevPanel');
-  const fairplayAuditButton = document.getElementById('runFairplayAudit');
   const fairplayAuditStatusElement = document.getElementById('fairplayAuditStatus');
   const fairplayAuditStateLabel = document.getElementById('fairplayAuditStateLabel');
   const fairplayAuditSummary = document.getElementById('fairplayAuditSummary');
@@ -137,7 +136,7 @@
         ? 'Fair Play Lab открыт в Dev Mode. Это локальный прототип без серверной проверки и санкций.'
         : 'Fair Play — в разработке. Пока доступны партии с ИИ.';
     }
-    if (devModeActive) resetFairplayAudit();
+    refreshFairplayAudit();
     document.title = devModeActive ? 'FairPlay Chess · Alpha Dev Mode' : 'FairPlay Chess — играй честно';
   }
 
@@ -510,19 +509,20 @@
       return { ok: false, message: 'Журнал ходов легален, но итоговая позиция не совпала с доской.' };
     }
     const plies = moveRecords.length;
+    if (!plies) {
+      return { ok: true, message: 'Стартовая позиция совпадает; дальше сверка запускается автоматически после каждого хода.' };
+    }
     return {
       ok: true,
-      message: `${plies} ${russianPlural(plies, 'полуход', 'полухода', 'полуходов')} повторно проверено; позиция совпадает с журналом.`
+      message: `${plies} ${russianPlural(plies, 'полуход', 'полухода', 'полуходов')} автоматически проверено; позиция совпадает с журналом.`
     };
   }
 
   function resetFairplayAudit() {
     if (!fairplayAuditStatusElement || !fairplayAuditStateLabel || !fairplayAuditSummary) return;
     fairplayAuditStatusElement.dataset.state = 'idle';
-    fairplayAuditStateLabel.textContent = 'Проверка ещё не запускалась';
-    fairplayAuditSummary.textContent = moveRecords.length
-      ? 'Партия изменилась — запусти сверку ещё раз.'
-      : 'Здесь появится результат сверки ходов.';
+    fairplayAuditStateLabel.textContent = 'Автосверка ожидает Dev Mode';
+    fairplayAuditSummary.textContent = 'В Dev Mode журнал будет сверяться сам после каждого хода.';
   }
 
   function runFairplayAudit() {
@@ -531,6 +531,11 @@
     fairplayAuditStatusElement.dataset.state = result.ok ? 'ok' : 'mismatch';
     fairplayAuditStateLabel.textContent = result.ok ? 'Журнал и доска совпадают' : 'Найдено расхождение';
     fairplayAuditSummary.textContent = result.message;
+  }
+
+  function refreshFairplayAudit() {
+    if (devModeActive) runFairplayAudit();
+    else resetFairplayAudit();
   }
 
   function formatVisibilityTime(timestamp) {
@@ -880,7 +885,7 @@
     moveRecords.push({ san, color: game.side, from: move.from, to: move.to, capture: captured, promotion: move.promotion || null });
     recordPosition(next);
     game = next;
-    resetFairplayAudit();
+    refreshFairplayAudit();
     selectedSquare = null;
     selectedMoves = [];
     hintMove = null;
@@ -1125,7 +1130,7 @@
     lastOutcome = null;
     gameStartedAt = null;
     savedResultId = null;
-    resetFairplayAudit();
+    refreshFairplayAudit();
     resetVisibilityAudit();
     promotionModal.classList.add('is-hidden');
     buildBotList();
@@ -1141,7 +1146,7 @@
     if (!snapshot) return false;
     game = snapshot.game;
     moveRecords = snapshot.records;
-    resetFairplayAudit();
+    refreshFairplayAudit();
     clocks = Object.assign({}, snapshot.clocks || clocks);
     clockStarted = Boolean(snapshot.clockStarted);
     gameStartedAt = snapshot.gameStartedAt || null;
@@ -1495,7 +1500,6 @@
     document.getElementById('cancelStatsReset').addEventListener('click', () => closeStatsReset(true));
     document.getElementById('confirmStatsReset').addEventListener('click', clearLocalStats);
     statsResetModal.addEventListener('click', event => { if (event.target === statsResetModal) closeStatsReset(true); });
-    if (fairplayAuditButton) fairplayAuditButton.addEventListener('click', runFairplayAudit);
     if (devModeExitButton) devModeExitButton.addEventListener('click', toggleDevMode);
     window.addEventListener('storage', event => {
       if (event.key === Stats.STORAGE_KEY || event.key === null) {
