@@ -31,22 +31,22 @@
       </a>
 
       <div class="sidebar-section-label">МЕНЮ</div>
-      <nav class="sidebar-nav">
-        <button class="nav-link is-active" type="button" data-nav="play">
+      <nav class="sidebar-nav" aria-label="Разделы приложения">
+        <button class="nav-link is-active" type="button" data-nav="play" aria-current="page">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h6v6h-6zM13.5 5.5h6v6h-6zM4.5 14.5h6v6h-6zM13.5 14.5h6v6h-6z"/></svg>
           <span>Играть</span><span class="nav-active-mark"></span>
         </button>
         <button class="nav-link" type="button" data-nav="bots">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v2M8.5 6h7a4 4 0 0 1 4 4v6.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V10a4 4 0 0 1 4-4Z"/><path d="M8.5 11v2M15.5 11v2M9 16h6M3 11v4M21 11v4"/></svg>
-          <span>Соперники</span>
+          <span>Соперники</span><span class="nav-active-mark" aria-hidden="true"></span>
         </button>
         <button class="nav-link" type="button" data-nav="fairplay">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3Z"/><path d="m8.7 12 2.2 2.2 4.6-4.8"/></svg>
-          <span>Fair Play</span><span class="nav-soon">РАЗРАБ.</span>
+          <span>Fair Play</span><span class="nav-soon">РАЗРАБ.</span><span class="nav-active-mark" aria-hidden="true"></span>
         </button>
         <button class="nav-link" type="button" data-nav="stats">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V11M12 16V5.5M17.5 16V8.5"/></svg>
-          <span>Статистика</span><span class="nav-soon">СКОРО</span>
+          <span>Статистика</span><span class="nav-local">ЛОКАЛЬНО</span><span class="nav-active-mark" aria-hidden="true"></span>
         </button>
       </nav>
 
@@ -75,11 +75,11 @@
               <span class="announcement-icon fairplay-announcement-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg>
               </span>
-              <div class="announcement-copy"><strong>Fair Play скоро</strong><p>Античит в разработке. В текущей версии проверки ещё нет.</p></div>
+              <div class="announcement-copy"><strong>Fair Play в разработке</strong><p>Античит — цель проекта, но в этой версии проверки ещё нет.</p></div>
             </article>
             <article class="announcement-slide" role="group" aria-roledescription="слайд" aria-label="2 из 2" aria-hidden="true">
               <span class="announcement-icon stats-announcement-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 19.5h15M6.5 16v-4M12 16V5M17.5 16V9"/></svg></span>
-              <div class="announcement-copy"><strong>Статистика скоро</strong><p>История партий и результаты появятся в этом разделе.</p></div>
+              <div class="announcement-copy"><strong>Статистика уже здесь</strong><p>Итоги, серия побед и результаты по уровням — только в этом браузере.</p></div>
             </article>
           </div>
         </div>
@@ -107,10 +107,10 @@
         <div class="breadcrumbs">
           <span class="breadcrumb-brand">FAIRPLAY CHESS</span>
           <span class="breadcrumb-slash">/</span>
-          <span class="breadcrumb-current">Игра против бота</span>
+          <span class="breadcrumb-current" id="breadcrumbCurrent">Игра против бота</span>
         </div>
         <div class="topbar-actions">
-          <span class="session-chip"><span></span> BETA · ИГРА ПРОТИВ ИИ</span>
+          <span class="session-chip"><span></span> BETA · ВЕРСИЯ В БРАУЗЕРЕ</span>
           <button class="icon-button sound-toggle" type="button" id="soundToggle" data-action="sound" aria-label="Выключить звук" aria-pressed="true" title="Звук включён">
             <svg class="sound-on-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
             <svg class="sound-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
@@ -121,11 +121,12 @@
         </div>
       </header>
 
-      <div class="page-wrap">
+      <div class="page-wrap" id="pageWrap">
+        <section class="page-view" id="playView" aria-label="Игра против ИИ">
         <section class="hero">
           <div class="hero-copy">
             <div class="hero-eyebrow"><span class="eyebrow-dot"></span> БОТ-АРЕНА · ШАХМАТЫ ПРОТИВ ИИ</div>
-            <h1>Партия <span>против ИИ.</span></h1>
+            <h1 id="playTitle" tabindex="-1">Партия <span>против ИИ.</span></h1>
             <p>Выбери один из пяти уровней сложности, свою сторону и контроль времени.</p>
           </div>
           <div class="hero-status" role="note" aria-label="Fair Play-античит в разработке">
@@ -188,9 +189,9 @@
           </div>
 
           <aside class="right-column">
-            <section class="panel-card setup-card" id="setupCard">
+            <section class="panel-card setup-card" id="setupCard" tabindex="-1" aria-labelledby="botSetupTitle">
               <div class="panel-heading">
-                <div><span class="panel-kicker">01 / СОПЕРНИК</span><h2>Выбери уровень</h2></div>
+                <div><span class="panel-kicker">01 / СОПЕРНИК</span><h2 id="botSetupTitle" tabindex="-1">Выбери уровень</h2></div>
                 <span class="bot-label"><span>✦</span> БОТЫ</span>
               </div>
               <div class="bot-list" id="botList" aria-label="Уровень сложности бота"></div>
@@ -240,10 +241,119 @@
             </section>
           </aside>
         </section>
+        </section>
+
+        <section class="page-view stats-view" id="statsView" aria-labelledby="statsTitle" hidden>
+          <div class="subpage-hero">
+            <div class="subpage-copy">
+              <div class="hero-eyebrow"><span class="eyebrow-dot"></span> ЛИЧНЫЕ РЕЗУЛЬТАТЫ · ТОЛЬКО ЭТОТ БРАУЗЕР</div>
+              <h1 id="statsTitle" tabindex="-1">Статистика <span>твоих партий.</span></h1>
+              <p>Здесь собраны завершённые партии против ИИ. Ничего не отправляется на сервер — историю можно очистить в любой момент.</p>
+            </div>
+            <button class="secondary-button" type="button" data-nav="play">К доске <span aria-hidden="true">↗</span></button>
+          </div>
+
+          <div class="stats-privacy-note" id="statsStorageNote" role="status" aria-live="polite">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+            <span>Результаты хранятся только в localStorage этого браузера.</span>
+          </div>
+
+          <div class="stats-overview" aria-live="polite" aria-label="Сводка результатов">
+            <article class="stats-metric-card">
+              <span class="metric-label">Завершённых партий</span><strong id="statGames">0</strong><small>против ботов</small>
+            </article>
+            <article class="stats-metric-card metric-win">
+              <span class="metric-label">Победы</span><strong id="statWins">0</strong><small><span id="statWinRate">0%</span> от всех партий</small>
+            </article>
+            <article class="stats-metric-card metric-draw">
+              <span class="metric-label">Ничьи</span><strong id="statDraws">0</strong><small>завершились вничью</small>
+            </article>
+            <article class="stats-metric-card metric-loss">
+              <span class="metric-label">Поражения</span><strong id="statLosses">0</strong><small>есть чему научиться</small>
+            </article>
+            <article class="stats-metric-card metric-streak">
+              <span class="metric-label">Серия побед</span><strong id="statStreak">0</strong><small id="statStreakLabel">побед подряд</small>
+            </article>
+          </div>
+
+          <div class="stats-dashboard">
+            <section class="panel-card stats-panel" aria-labelledby="levelStatsTitle">
+              <div class="stats-panel-heading">
+                <div><span class="panel-kicker">СЛОЖНОСТЬ</span><h2 id="levelStatsTitle">Результаты по уровням</h2></div>
+                <span class="stats-panel-tag">5 БОТОВ</span>
+              </div>
+              <div class="stats-level-list" id="levelStats"></div>
+            </section>
+
+            <section class="panel-card stats-panel recent-panel" aria-labelledby="recentStatsTitle">
+              <div class="stats-panel-heading">
+                <div><span class="panel-kicker">ИСТОРИЯ</span><h2 id="recentStatsTitle">Последние партии</h2></div>
+                <button class="quiet-danger-button" type="button" id="clearStats" disabled>Очистить</button>
+              </div>
+              <div class="recent-games-list" id="recentGames" role="list" aria-label="Последние завершённые партии"></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="page-view fairplay-view" id="fairplayView" aria-labelledby="fairplayTitle" hidden>
+          <div class="subpage-hero">
+            <div class="subpage-copy">
+              <div class="hero-eyebrow"><span class="eyebrow-dot"></span> ЧЕСТНАЯ ИГРА · ГЛАВНАЯ ЦЕЛЬ ПРОЕКТА</div>
+              <h1 id="fairplayTitle" tabindex="-1">Fair Play <span>в разработке.</span></h1>
+              <p>Мы строим проект вокруг честных шахмат и открыто показываем, что уже работает, а что ещё нет.</p>
+            </div>
+            <span class="development-chip"><span></span> АНТИЧИТ НЕ РЕАЛИЗОВАН</span>
+          </div>
+
+          <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
+            <div class="fairplay-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
+            <div><span class="panel-kicker">СТАТУС БЕТА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Античит пока не работает.</h2><p>Fair Play-античит — главная цель проекта, но в этой версии он только в разработке. Проверки честности ходов и защиты от внешних подсказок пока нет.</p></div>
+          </section>
+
+          <div class="fairplay-facts-grid">
+            <article class="panel-card fairplay-fact-card">
+              <span class="fact-status is-available">ДОСТУПНО СЕЙЧАС</span>
+              <h2>Партии против ИИ</h2>
+              <p>Пять уровней сложности, контроль времени, подсказка и история ходов работают прямо в браузере.</p>
+            </article>
+            <article class="panel-card fairplay-fact-card">
+              <span class="fact-status is-pending">В РАЗРАБОТКЕ</span>
+              <h2>Система Fair Play</h2>
+              <p>Античит ещё не реализован. Сейчас нет онлайн-матчей, аккаунтов и серверной проверки партии.</p>
+            </article>
+            <article class="panel-card fairplay-fact-card">
+              <span class="fact-status is-principle">ПРИНЦИП ПРОЕКТА</span>
+              <h2>Без громких обещаний</h2>
+              <p>Мы не называем бета-версию защищённой: честная игра — цель разработки, а не уже готовая функция.</p>
+            </article>
+          </div>
+
+          <div class="fairplay-actions">
+            <div><strong>Пока можно сыграть с ботом</strong><span>Результаты таких партий сохраняются только у тебя.</span></div>
+            <div class="fairplay-action-buttons">
+              <button class="secondary-button" type="button" data-nav="stats">Моя статистика <span aria-hidden="true">↗</span></button>
+              <button class="primary-button" type="button" data-nav="play">К игре <span class="button-arrow" aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+        </section>
 
         <footer class="page-footer"><span>FAIRPLAY CHESS <i>·</i> БЕТА</span><span>Сначала честная игра. Потом — всё остальное.</span></footer>
       </div>
     </main>
+    <nav class="mobile-nav" aria-label="Разделы приложения">
+      <button class="nav-link is-active" type="button" data-nav="play" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h6v6h-6zM13.5 5.5h6v6h-6zM4.5 14.5h6v6h-6zM13.5 14.5h6v6h-6z"/></svg><span>Играть</span><span class="nav-active-mark" aria-hidden="true"></span>
+      </button>
+      <button class="nav-link" type="button" data-nav="bots">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v2M8.5 6h7a4 4 0 0 1 4 4v6.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V10a4 4 0 0 1 4-4Z"/><path d="M8.5 11v2M15.5 11v2M9 16h6M3 11v4M21 11v4"/></svg><span>Соперники</span><span class="nav-active-mark" aria-hidden="true"></span>
+      </button>
+      <button class="nav-link" type="button" data-nav="fairplay">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3Z"/><path d="m8.7 12 2.2 2.2 4.6-4.8"/></svg><span>Fair Play</span><span class="nav-active-mark" aria-hidden="true"></span>
+      </button>
+      <button class="nav-link" type="button" data-nav="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V11M12 16V5.5M17.5 16V8.5"/></svg><span>Статистика</span><span class="nav-active-mark" aria-hidden="true"></span>
+      </button>
+    </nav>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -259,6 +369,20 @@
     </div>
   </div>
 
+  <div class="modal-backdrop is-hidden" id="statsResetModal" role="dialog" aria-modal="true" aria-labelledby="statsResetTitle" aria-describedby="statsResetDescription">
+    <div class="reset-modal">
+      <button class="modal-close" type="button" id="closeStatsReset" aria-label="Закрыть">×</button>
+      <div class="modal-mark reset-mark" aria-hidden="true">⌫</div>
+      <span class="panel-kicker">ЛОКАЛЬНЫЕ ДАННЫЕ</span>
+      <h2 id="statsResetTitle">Очистить историю партий?</h2>
+      <p id="statsResetDescription">Все сохранённые результаты будут удалены из localStorage этого браузера. Это действие нельзя отменить.</p>
+      <div class="reset-modal-actions">
+        <button class="secondary-button" type="button" id="cancelStatsReset">Оставить</button>
+        <button class="danger-button" type="button" id="confirmStatsReset">Очистить историю</button>
+      </div>
+    </div>
+  </div>
+
   <div class="promotion-backdrop is-hidden" id="promotionModal" role="dialog" aria-modal="true" aria-labelledby="promotionTitle">
     <div class="promotion-card">
       <span class="panel-kicker">ПОСЛЕДНИЙ РЯД</span>
@@ -268,6 +392,7 @@
   </div>
 
   <script src="engine.js"></script>
+  <script src="stats.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
   'use strict';
 
   const Core = window.ChessCore;
+  const Stats = window.ChessStats;
   const BOT_PROFILES = [
     { level: 1, name: 'Пешка', style: 'Начинающий', note: 'Тренировочный режим, случайные ходы', rating: 400, piece: 'P' },
     { level: 2, name: 'Конь', style: 'Любитель', note: 'Считает простую тактику', rating: 800, piece: 'N' },
@@ -19,6 +20,7 @@
   const promotionModal = document.getElementById('promotionModal');
   const promotionOptionsElement = document.getElementById('promotionOptions');
   const infoModal = document.getElementById('infoModal');
+  const statsResetModal = document.getElementById('statsResetModal');
 
   let game = Core.createGame();
   let userColor = 'w';
@@ -50,6 +52,12 @@
   let announcementIndex = 0;
   let announcementTimer = null;
   let lastOutcome = null;
+  let localGameStats = [];
+  let statsStorageAvailable = true;
+  let gameStartedAt = null;
+  let savedResultId = null;
+  let resetFocusTarget = null;
+  let botFocusTimer = null;
 
   function readPreferences() {
     try {
@@ -68,6 +76,80 @@
     try {
       localStorage.setItem('fairplay-chess-preferences', JSON.stringify({ level: selectedLevel, color: userColor, time: timeSetting, sound: soundEnabled }));
     } catch (_) { /* private browsing may disable storage */ }
+  }
+
+  function readLocalStats() {
+    try {
+      return Stats.load(window.localStorage);
+    } catch (_) {
+      statsStorageAvailable = false;
+      return [];
+    }
+  }
+
+  function parseLocalStats(serialized) {
+    return Stats.parse(serialized);
+  }
+
+  function saveLocalStats() {
+    try {
+      Stats.save(window.localStorage, localGameStats);
+      statsStorageAvailable = true;
+      return true;
+    } catch (_) {
+      statsStorageAvailable = false;
+      return false;
+    }
+  }
+
+  function createStatsId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    } catch (_) { /* use a local fallback where crypto is unavailable */ }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function recordCompletedGame(outcome) {
+    if (!outcome || !outcome.over || !moveRecords.length || savedResultId) return false;
+    const record = {
+      id: createStatsId(),
+      playedAt: new Date().toISOString(),
+      result: outcome.winner === null ? 'draw' : outcome.winner === userColor ? 'win' : 'loss',
+      reason: outcome.reason,
+      level: selectedLevel,
+      plies: moveRecords.length,
+      durationSeconds: gameStartedAt ? Math.min(31536000, Math.max(0, Math.floor((Date.now() - gameStartedAt) / 1000))) : 0,
+      userColor
+    };
+    try {
+      localGameStats = Stats.append(localGameStats, record);
+    } catch (_) {
+      return false;
+    }
+    savedResultId = record.id;
+    saveLocalStats();
+    renderStats();
+    return true;
+  }
+
+  function removeSavedResult() {
+    if (!savedResultId) return false;
+    const previousLength = localGameStats.length;
+    localGameStats = Stats.remove(localGameStats, savedResultId);
+    savedResultId = null;
+    if (localGameStats.length === previousLength) return false;
+    saveLocalStats();
+    renderStats();
+    return true;
+  }
+
+  function russianPlural(count, one, few, many) {
+    const absolute = Math.abs(Number(count)) % 100;
+    const lastDigit = absolute % 10;
+    if (absolute > 10 && absolute < 20) return many;
+    if (lastDigit === 1) return one;
+    if (lastDigit >= 2 && lastDigit <= 4) return few;
+    return many;
   }
 
   function opposite(color) { return color === 'w' ? 'b' : 'w'; }
@@ -342,6 +424,114 @@
     moveHistoryElement.scrollTop = moveHistoryElement.scrollHeight;
   }
 
+  function formatStatDate(value) {
+    const date = new Date(value);
+    try {
+      return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+    } catch (_) {
+      return date.toLocaleString();
+    }
+  }
+
+  function formatStatDuration(seconds) {
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (safe < 60) return `${safe} с`;
+    const minutes = Math.floor(safe / 60);
+    const remainder = safe % 60;
+    if (minutes < 60) return `${minutes}:${String(remainder).padStart(2, '0')}`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours}:${String(minutes % 60).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  }
+
+  function formatStatMoves(plies) {
+    const moves = Math.ceil(Math.max(0, Number(plies) || 0) / 2);
+    return `${moves} ${russianPlural(moves, 'ход', 'хода', 'ходов')}`;
+  }
+
+  function statReasonLabel(reason) {
+    const labels = {
+      mate: 'Мат',
+      stalemate: 'Пат',
+      material: 'Недостаточно фигур',
+      fifty: 'Правило 50 ходов',
+      repetition: 'Повтор позиции',
+      timeout: 'Время',
+      resign: 'Сдача'
+    };
+    return labels[reason] || 'Партия завершена';
+  }
+
+  function renderLevelStats(summary) {
+    const container = document.getElementById('levelStats');
+    if (!container) return;
+    container.innerHTML = BOT_PROFILES.map(profile => {
+      const result = summary.levels[profile.level];
+      const rate = result.total ? Math.round((result.wins / result.total) * 100) : 0;
+      const gamesLabel = russianPlural(result.total, 'партия', 'партии', 'партий');
+      const description = `${profile.name}, уровень ${profile.level}: ${result.total} ${gamesLabel}; ${result.wins} побед, ${result.draws} ничьих, ${result.losses} поражений.`;
+      return `<article class="level-stat-row">
+        <div class="level-stat-heading">
+          <span class="bot-avatar-mini" aria-hidden="true">${glyph(profile.piece)}</span>
+          <span class="level-stat-name"><strong>${profile.name}</strong><small>${profile.style}</small></span>
+          <span class="level-stat-total">${result.total} ${gamesLabel}</span>
+        </div>
+        <div class="level-stat-progress" role="progressbar" aria-label="${description}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${rate}"><span style="width:${rate}%"></span></div>
+        <div class="level-stat-detail"><span>${result.wins} побед</span><span>${result.draws} ничьих · ${result.losses} поражений</span></div>
+      </article>`;
+    }).join('');
+  }
+
+  function renderRecentStats() {
+    const container = document.getElementById('recentGames');
+    if (!container) return;
+    const recent = localGameStats.slice(-8).reverse();
+    if (!recent.length) {
+      container.innerHTML = `<div class="stats-empty-state">
+        <span class="empty-history-icon" aria-hidden="true">♘</span>
+        <strong>Здесь появятся завершённые партии</strong>
+        <p>Сыграй с ботом и закончи партию — результат останется в этом браузере.</p>
+        <button class="secondary-button" type="button" data-nav="play">Начать первую партию <span aria-hidden="true">↗</span></button>
+      </div>`;
+      return;
+    }
+
+    const resultLabels = { win: 'Победа', draw: 'Ничья', loss: 'Поражение' };
+    const resultMarks = { win: '✓', draw: '½', loss: '×' };
+    container.innerHTML = recent.map(record => {
+      const profile = profileFor(record.level);
+      return `<article class="recent-game-item" role="listitem">
+        <span class="recent-result-icon is-${record.result}" aria-hidden="true">${resultMarks[record.result]}</span>
+        <div class="recent-game-copy">
+          <div class="recent-game-title-row"><strong>${resultLabels[record.result]}</strong><span>${statReasonLabel(record.reason)}</span></div>
+          <p>${record.userColor === 'w' ? 'Белыми' : 'Чёрными'} · ${profile.name} · ${profile.style} · ${formatStatMoves(record.plies)} · ${formatStatDuration(record.durationSeconds)}</p>
+        </div>
+        <time class="recent-game-date" datetime="${record.playedAt}">${formatStatDate(record.playedAt)}</time>
+      </article>`;
+    }).join('');
+  }
+
+  function renderStats() {
+    if (!Stats) return;
+    const summary = Stats.summarize(localGameStats);
+    document.getElementById('statGames').textContent = String(summary.total);
+    document.getElementById('statWins').textContent = String(summary.wins);
+    document.getElementById('statWinRate').textContent = `${summary.winRate}%`;
+    document.getElementById('statDraws').textContent = String(summary.draws);
+    document.getElementById('statLosses').textContent = String(summary.losses);
+    document.getElementById('statStreak').textContent = String(summary.currentWinStreak);
+    document.getElementById('statStreakLabel').textContent = russianPlural(summary.currentWinStreak, 'победа подряд', 'победы подряд', 'побед подряд');
+
+    const note = document.getElementById('statsStorageNote');
+    note.classList.toggle('is-warning', !statsStorageAvailable);
+    note.querySelector('span').textContent = statsStorageAvailable
+      ? `Результаты хранятся только в localStorage этого браузера. Сохраняются последние ${Stats.MAX_GAMES} завершённых партий.`
+      : 'localStorage недоступен: результаты останутся только до закрытия вкладки. Никуда на сервер они не отправляются.';
+
+    renderLevelStats(summary);
+    renderRecentStats();
+    document.getElementById('clearStats').disabled = summary.total === 0;
+  }
+
   function renderResult() {
     const overlay = document.getElementById('resultOverlay');
     if (!gameOver) {
@@ -431,7 +621,7 @@
     const next = Core.makeMove(game, move);
     next.positionCounts = Object.assign({}, game.positionCounts || {});
     const san = chooseMoveSan(game, move, legalBefore, next);
-    undoStack.push({ game: before, records: cloneRecords(moveRecords), clocks: Object.assign({}, clocks), clockStarted });
+    undoStack.push({ game: before, records: cloneRecords(moveRecords), clocks: Object.assign({}, clocks), clockStarted, gameStartedAt });
     moveRecords.push({ san, color: game.side, from: move.from, to: move.to, capture: captured, promotion: move.promotion || null });
     recordPosition(next);
     game = next;
@@ -442,6 +632,7 @@
     hintBusy = false;
     animateLatestMove = true;
     if (actor === 'bot') thinking = false;
+    if (!gameStartedAt) gameStartedAt = Date.now();
     if (timeSetting > 0) clockStarted = true;
 
     const outcome = getOutcome();
@@ -450,6 +641,7 @@
       thinking = false;
       pendingBotRequest = 0;
       pendingHintRequest = 0;
+      recordCompletedGame(outcome);
     }
     if (outcome.over && outcome.reason === 'mate') playSound('mate');
     else if (outcome.over) playSound('draw');
@@ -585,7 +777,10 @@
     if (!message.move) {
       thinking = false;
       const outcome = getOutcome();
-      if (outcome.over) gameOver = outcome;
+      if (outcome.over) {
+        gameOver = outcome;
+        recordCompletedGame(outcome);
+      }
       renderAll(outcome.over ? null : outcome);
       return;
     }
@@ -610,6 +805,7 @@
     selectedSquare = null;
     selectedMoves = [];
     hintMove = null;
+    if (!gameStartedAt) gameStartedAt = Date.now();
     if (timeSetting > 0) clockStarted = true;
     const id = ++requestNumber;
     pendingBotRequest = id;
@@ -671,6 +867,8 @@
     moveRecords = [];
     undoStack = [];
     lastOutcome = null;
+    gameStartedAt = null;
+    savedResultId = null;
     promotionModal.classList.add('is-hidden');
     buildBotList();
     updateProfileDetails();
@@ -687,6 +885,7 @@
     moveRecords = snapshot.records;
     clocks = Object.assign({}, snapshot.clocks || clocks);
     clockStarted = Boolean(snapshot.clockStarted);
+    gameStartedAt = snapshot.gameStartedAt || null;
     return true;
   }
 
@@ -695,10 +894,12 @@
     restartWorker();
     thinking = false;
     hintBusy = false;
+    if (gameOver) removeSavedResult();
     if (gameOver && gameOver.reason === 'resign') {
       gameOver = null;
       renderAll();
       showToast('Сдача отменена.');
+      if (game.side === botColor) requestBotTurn();
       return;
     }
     gameOver = null;
@@ -726,6 +927,7 @@
     gameOver = { over: true, reason: 'resign', winner: botColor };
     thinking = false;
     pendingBotRequest = 0;
+    recordCompletedGame(gameOver);
     playSound('draw');
     renderAll(null);
   }
@@ -897,6 +1099,7 @@
     thinking = false;
     pendingBotRequest = 0;
     pendingHintRequest = 0;
+    recordCompletedGame(outcome);
     playSound('draw');
     renderAll(null);
   }
@@ -912,6 +1115,73 @@
       return;
     }
     renderClocks();
+  }
+
+  function navigateTo(section) {
+    const pageBySection = { play: 'playView', bots: 'playView', fairplay: 'fairplayView', stats: 'statsView' };
+    const labelBySection = { play: 'Игра против бота', bots: 'Соперники', fairplay: 'Fair Play', stats: 'Статистика' };
+    const pageId = pageBySection[section];
+    if (!pageId) return;
+
+    document.querySelectorAll('.page-view').forEach(view => { view.hidden = view.id !== pageId; });
+    document.querySelectorAll('.sidebar-nav [data-nav], .mobile-nav [data-nav]').forEach(button => {
+      const active = button.dataset.nav === section;
+      button.classList.toggle('is-active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    document.getElementById('breadcrumbCurrent').textContent = labelBySection[section];
+
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (section === 'bots') {
+      const setupCard = document.getElementById('setupCard');
+      setupCard.classList.remove('nav-target-highlight');
+      if (botFocusTimer) clearTimeout(botFocusTimer);
+      setupCard.classList.add('nav-target-highlight');
+      setupCard.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+      setupCard.focus({ preventScroll: true });
+      botFocusTimer = setTimeout(() => {
+        setupCard.classList.remove('nav-target-highlight');
+        botFocusTimer = null;
+      }, 1500);
+      return;
+    }
+
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    if (section === 'stats') renderStats();
+    const focusId = section === 'play' ? 'playTitle' : section === 'fairplay' ? 'fairplayTitle' : 'statsTitle';
+    document.getElementById(focusId).focus({ preventScroll: true });
+  }
+
+  function openStatsReset() {
+    if (!localGameStats.length) return;
+    resetFocusTarget = document.activeElement;
+    statsResetModal.classList.remove('is-hidden');
+    document.getElementById('cancelStatsReset').focus();
+  }
+
+  function closeStatsReset(restoreFocus) {
+    statsResetModal.classList.add('is-hidden');
+    const target = resetFocusTarget;
+    resetFocusTarget = null;
+    if (restoreFocus && target && target.isConnected && !target.disabled) target.focus();
+    else if (document.getElementById('statsView').hidden === false) document.getElementById('statsTitle').focus();
+  }
+
+  function clearLocalStats() {
+    localGameStats = [];
+    savedResultId = null;
+    let saved = false;
+    try {
+      Stats.clear(window.localStorage);
+      statsStorageAvailable = true;
+      saved = true;
+    } catch (_) {
+      statsStorageAvailable = false;
+    }
+    renderStats();
+    closeStatsReset(false);
+    showToast(saved ? 'Локальная история очищена.' : 'История очищена в этой вкладке; localStorage недоступен.');
   }
 
   function openInfo(title) {
@@ -949,8 +1219,14 @@
       timeSetting = Number(event.target.value) || 0;
       newGame(true);
     });
-    document.getElementById('startGame').addEventListener('click', () => newGame(true));
-    document.getElementById('resultNewGame').addEventListener('click', () => newGame(true));
+    document.getElementById('startGame').addEventListener('click', () => {
+      newGame(true);
+      navigateTo('play');
+    });
+    document.getElementById('resultNewGame').addEventListener('click', () => {
+      newGame(true);
+      navigateTo('play');
+    });
 
     document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
       const action = button.dataset.action;
@@ -969,6 +1245,17 @@
     document.getElementById('closeModal').addEventListener('click', closeInfo);
     document.getElementById('modalOk').addEventListener('click', closeInfo);
     infoModal.addEventListener('click', event => { if (event.target === infoModal) closeInfo(); });
+    document.getElementById('clearStats').addEventListener('click', openStatsReset);
+    document.getElementById('closeStatsReset').addEventListener('click', () => closeStatsReset(true));
+    document.getElementById('cancelStatsReset').addEventListener('click', () => closeStatsReset(true));
+    document.getElementById('confirmStatsReset').addEventListener('click', clearLocalStats);
+    statsResetModal.addEventListener('click', event => { if (event.target === statsResetModal) closeStatsReset(true); });
+    window.addEventListener('storage', event => {
+      if (event.key === Stats.STORAGE_KEY || event.key === null) {
+        localGameStats = parseLocalStats(event.newValue);
+        renderStats();
+      }
+    });
     promotionOptionsElement.addEventListener('click', event => {
       const button = event.target.closest('[data-promotion]');
       if (!button || !pendingPromotion) return;
@@ -982,24 +1269,19 @@
       if (event.key === 'Escape') {
         if (!infoModal.classList.contains('is-hidden')) closeInfo();
         if (!promotionModal.classList.contains('is-hidden')) closePromotion();
+        if (!statsResetModal.classList.contains('is-hidden')) closeStatsReset(true);
       }
     });
 
-    document.querySelectorAll('[data-nav]').forEach(button => button.addEventListener('click', () => {
-      const section = button.dataset.nav;
-      document.querySelectorAll('[data-nav]').forEach(item => item.classList.toggle('is-active', item === button));
-      if (section === 'play') window.scrollTo({ top: 0, behavior: 'smooth' });
-      else if (section === 'bots') document.getElementById('setupCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      else if (section === 'fairplay') {
-        openInfo('Fair Play-античит в разработке.');
-      } else if (section === 'stats') {
-        showToast('Раздел статистики — скоро.');
-      }
-    }));
+    document.addEventListener('click', event => {
+      const button = event.target.closest('[data-nav]');
+      if (button) navigateTo(button.dataset.nav);
+    });
   }
 
   function init() {
     readPreferences();
+    localGameStats = readLocalStats();
     buildBotList();
     updateProfileDetails();
     updateSoundButton();
@@ -1008,6 +1290,7 @@
     initAnnouncementCarousel();
     worker = createWorker();
     renderAll();
+    renderStats();
     window.setInterval(tickClock, 1000);
   }
 
