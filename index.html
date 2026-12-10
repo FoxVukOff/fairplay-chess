@@ -139,6 +139,11 @@
           </div>
         </section>
 
+        <aside class="dev-mode-welcome" role="note" aria-label="Открытый Dev Mode">
+          <span class="dev-mode-welcome-mark" aria-hidden="true">✦</span>
+          <span>Нашёл Dev Mode? Я его не скрываю — пользуйся с радостью.</span>
+        </aside>
+
         <section class="game-layout" aria-label="Шахматная партия">
           <div class="play-column">
             <div class="opponent-bar">
@@ -186,7 +191,12 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h12l-2.2 4L17 13H5"/></svg><span>Сдаться</span>
               </button>
             </div>
-            <div class="play-disclaimer"><span class="disclaimer-dot"></span> Fair Play — в разработке. Пока доступны партии с ИИ.</div>
+            <div class="play-disclaimer"><span class="disclaimer-dot" aria-hidden="true"></span><span id="fairplayPlayDisclaimer">Fair Play — в разработке. Пока доступны партии с ИИ.</span></div>
+            <div class="visibility-game-flag" id="visibilityGameFlag" role="status" aria-live="polite" hidden>
+              <span class="visibility-game-dot" aria-hidden="true"></span>
+              <span>Отметки о скрытии страницы</span>
+              <strong id="visibilityGameCount">0</strong>
+            </div>
           </div>
 
           <aside class="right-column">
@@ -339,12 +349,33 @@
               <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Проверка ещё не запускалась</strong>
             </div>
             <p class="dev-audit-summary" id="fairplayAuditSummary">Здесь появится результат сверки ходов.</p>
+
+            <div class="visibility-audit-card">
+              <div class="visibility-audit-copy">
+                <span class="panel-kicker">ВИДИМОСТЬ СТРАНИЦЫ · ТЕКУЩАЯ ПАРТИЯ</span>
+                <strong>Переключения вкладок</strong>
+                <p>После первого хода, пока Dev Mode включён и партия не завершена, скрытие страницы добавит нейтральную отметку.</p>
+              </div>
+              <div class="visibility-audit-counter" aria-label="Число переключений страницы">
+                <strong id="visibilityAuditCount">0</strong><span>раз</span>
+              </div>
+            </div>
+            <div class="visibility-audit-status" id="visibilityAuditStatus" data-state="clear" role="status" aria-live="polite">
+              <span class="visibility-audit-dot" aria-hidden="true"></span>
+              <strong id="visibilityAuditFlagLabel">Переключений не зафиксировано</strong>
+              <span class="visibility-audit-flag" id="visibilityAuditFlag" hidden>ОТМЕТКА</span>
+            </div>
+            <p class="visibility-audit-summary" id="visibilityAuditSummary">Отметки считаются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.</p>
+            <ol class="visibility-audit-log" id="visibilityAuditLog" aria-label="Журнал скрытий страницы">
+              <li class="visibility-audit-empty">Пока журнал пуст.</li>
+            </ol>
+            <div class="visibility-audit-note"><strong>Важно:</strong> браузер не определяет, идёт ли стрим, и не отличает переключение вкладки от сворачивания окна или некоторых системных событий. Это нейтральная отметка, не доказательство нечестной игры; санкций и остановки партии нет.</div>
             <div class="dev-lab-disclaimer"><strong>Важно:</strong> это локальный прототип сверки, а не античит. Он не обнаруживает надёжно внешние подсказки и не защищает браузер от вмешательства.</div>
           </section>
 
           <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
             <div class="fairplay-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
-            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p>В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.</p></div>
+            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p id="fairplayStatusDescription">В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.</p></div>
           </section>
 
           <div class="fairplay-facts-grid">

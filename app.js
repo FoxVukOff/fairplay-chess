@@ -31,6 +31,17 @@
   const fairplayAuditStatusElement = document.getElementById('fairplayAuditStatus');
   const fairplayAuditStateLabel = document.getElementById('fairplayAuditStateLabel');
   const fairplayAuditSummary = document.getElementById('fairplayAuditSummary');
+  const fairplayStatusTitleElement = document.getElementById('fairplayStatusTitle');
+  const fairplayStatusDescriptionElement = document.getElementById('fairplayStatusDescription');
+  const fairplayPlayDisclaimerElement = document.getElementById('fairplayPlayDisclaimer');
+  const visibilityAuditStatusElement = document.getElementById('visibilityAuditStatus');
+  const visibilityAuditFlagLabel = document.getElementById('visibilityAuditFlagLabel');
+  const visibilityAuditFlagElement = document.getElementById('visibilityAuditFlag');
+  const visibilityAuditCountElement = document.getElementById('visibilityAuditCount');
+  const visibilityAuditSummaryElement = document.getElementById('visibilityAuditSummary');
+  const visibilityGameFlagElement = document.getElementById('visibilityGameFlag');
+  const visibilityGameCountElement = document.getElementById('visibilityGameCount');
+  const visibilityAuditLogElement = document.getElementById('visibilityAuditLog');
   const devModeExitButton = document.getElementById('exitDevMode');
   const DEV_MODE_STORAGE_KEY = 'fairplay-chess-dev-mode';
   const DEV_MODE_SEQUENCE = 'devmode';
@@ -72,6 +83,9 @@
   let resetFocusTarget = null;
   let devModeActive = false;
   let devCodeBuffer = '';
+  let visibilitySwitchCount = 0;
+  let visibilityAuditLog = [];
+  let openVisibilityEntry = null;
 
   function readPreferences() {
     try {
@@ -107,6 +121,22 @@
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.setAttribute('content', devModeActive ? '#fff8f2' : '#f5f6f2');
     if (fairplayDevPanelElement) fairplayDevPanelElement.hidden = !devModeActive;
+    if (visibilityGameFlagElement) visibilityGameFlagElement.hidden = !devModeActive || visibilitySwitchCount === 0;
+    if (fairplayStatusTitleElement) {
+      fairplayStatusTitleElement.textContent = devModeActive
+        ? 'Fair Play Lab — локальный прототип.'
+        : 'Fair Play пока в разработке.';
+    }
+    if (fairplayStatusDescriptionElement) {
+      fairplayStatusDescriptionElement.textContent = devModeActive
+        ? 'В Dev Mode доступны локальная сверка журнала ходов и нейтральные отметки о скрытии страницы. Серверной проверки и защиты от внешних подсказок нет; автоматических санкций тоже нет.'
+        : 'В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.';
+    }
+    if (fairplayPlayDisclaimerElement) {
+      fairplayPlayDisclaimerElement.textContent = devModeActive
+        ? 'Fair Play Lab открыт в Dev Mode. Это локальный прототип без серверной проверки и санкций.'
+        : 'Fair Play — в разработке. Пока доступны партии с ИИ.';
+    }
     if (devModeActive) resetFairplayAudit();
     document.title = devModeActive ? 'FairPlay Chess · Alpha Dev Mode' : 'FairPlay Chess — играй честно';
   }
@@ -501,6 +531,82 @@
     fairplayAuditStatusElement.dataset.state = result.ok ? 'ok' : 'mismatch';
     fairplayAuditStateLabel.textContent = result.ok ? 'Журнал и доска совпадают' : 'Найдено расхождение';
     fairplayAuditSummary.textContent = result.message;
+  }
+
+  function formatVisibilityTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function formatVisibilityDuration(milliseconds) {
+    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    if (!minutes) return `${seconds} сек.`;
+    return remainder ? `${minutes} мин. ${remainder} сек.` : `${minutes} мин.`;
+  }
+
+  function renderVisibilityAudit() {
+    if (!visibilityAuditStatusElement || !visibilityAuditFlagLabel || !visibilityAuditFlagElement ||
+        !visibilityAuditCountElement || !visibilityAuditSummaryElement || !visibilityAuditLogElement) return;
+
+    visibilityAuditCountElement.textContent = String(visibilitySwitchCount);
+    if (visibilityGameCountElement) visibilityGameCountElement.textContent = String(visibilitySwitchCount);
+    if (visibilityGameFlagElement) visibilityGameFlagElement.hidden = !devModeActive || visibilitySwitchCount === 0;
+    visibilityAuditStatusElement.dataset.state = visibilitySwitchCount ? 'flagged' : 'clear';
+    visibilityAuditFlagElement.hidden = visibilitySwitchCount === 0;
+    visibilityAuditFlagLabel.textContent = visibilitySwitchCount
+      ? `Отмечено ${visibilitySwitchCount} ${russianPlural(visibilitySwitchCount, 'скрытие страницы', 'скрытия страницы', 'скрытий страницы')}`
+      : 'Переключений не зафиксировано';
+    visibilityAuditSummaryElement.textContent = visibilitySwitchCount
+      ? `Счётчик за всю партию; в журнале последние ${visibilityAuditLog.length} ${russianPlural(visibilityAuditLog.length, 'событие', 'события', 'событий')}. Отметки не влияют на игру.`
+      : 'Отметки считаются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.';
+
+    visibilityAuditLogElement.textContent = '';
+    if (!visibilityAuditLog.length) {
+      const empty = document.createElement('li');
+      empty.className = 'visibility-audit-empty';
+      empty.textContent = 'Пока журнал пуст.';
+      visibilityAuditLogElement.appendChild(empty);
+      return;
+    }
+
+    visibilityAuditLog.slice().reverse().forEach(entry => {
+      const row = document.createElement('li');
+      row.className = 'visibility-audit-entry';
+      const label = document.createElement('strong');
+      label.textContent = `#${entry.number} · ${formatVisibilityTime(entry.hiddenAt)}`;
+      const detail = document.createElement('span');
+      detail.textContent = entry.durationMs === null
+        ? 'Страница скрыта; возврат ещё не отмечен.'
+        : `Страница была скрыта ${formatVisibilityDuration(entry.durationMs)}.`;
+      row.append(label, detail);
+      visibilityAuditLogElement.appendChild(row);
+    });
+  }
+
+  function resetVisibilityAudit() {
+    visibilitySwitchCount = 0;
+    visibilityAuditLog = [];
+    openVisibilityEntry = null;
+    renderVisibilityAudit();
+  }
+
+  function recordPageVisibility() {
+    const isHidden = document.visibilityState === 'hidden' || document.hidden === true;
+    if (isHidden) {
+      if (!devModeActive || !moveRecords.length || gameOver || openVisibilityEntry) return;
+      const entry = { number: ++visibilitySwitchCount, hiddenAt: Date.now(), durationMs: null };
+      visibilityAuditLog.push(entry);
+      if (visibilityAuditLog.length > 50) visibilityAuditLog.shift();
+      openVisibilityEntry = entry;
+      renderVisibilityAudit();
+      return;
+    }
+
+    if (!openVisibilityEntry) return;
+    openVisibilityEntry.durationMs = Math.max(0, Date.now() - openVisibilityEntry.hiddenAt);
+    openVisibilityEntry = null;
+    renderVisibilityAudit();
   }
 
   function describeOutcome(outcome) {
@@ -1020,6 +1126,7 @@
     gameStartedAt = null;
     savedResultId = null;
     resetFairplayAudit();
+    resetVisibilityAudit();
     promotionModal.classList.add('is-hidden');
     buildBotList();
     updateProfileDetails();
@@ -1405,6 +1512,7 @@
       pendingPromotion = null;
       if (move) applyMove(move, 'player');
     });
+    document.addEventListener('visibilitychange', recordPageVisibility);
     document.addEventListener('keydown', event => {
       trackDevModeSequence(event);
       if (event.key === 'Escape') {
@@ -1429,6 +1537,7 @@
     buildRivalShowcase();
     updateProfileDetails();
     updateSoundButton();
+    resetVisibilityAudit();
     bindEvents();
     positionAnnouncementCarousel();
     initAnnouncementCarousel();
