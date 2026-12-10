@@ -22,6 +22,18 @@
   const promotionOptionsElement = document.getElementById('promotionOptions');
   const infoModal = document.getElementById('infoModal');
   const statsResetModal = document.getElementById('statsResetModal');
+  const versionChipElement = document.getElementById('versionChip');
+  const footerVersionElement = document.getElementById('footerVersion');
+  const faviconSvgElement = document.getElementById('siteFaviconSvg');
+  const faviconIcoElement = document.getElementById('siteFaviconIco');
+  const fairplayDevPanelElement = document.getElementById('fairplayDevPanel');
+  const fairplayAuditButton = document.getElementById('runFairplayAudit');
+  const fairplayAuditStatusElement = document.getElementById('fairplayAuditStatus');
+  const fairplayAuditStateLabel = document.getElementById('fairplayAuditStateLabel');
+  const fairplayAuditSummary = document.getElementById('fairplayAuditSummary');
+  const devModeExitButton = document.getElementById('exitDevMode');
+  const DEV_MODE_STORAGE_KEY = 'fairplay-chess-dev-mode';
+  const DEV_MODE_SEQUENCE = 'devmode';
 
   let game = Core.createGame();
   let userColor = 'w';
@@ -58,6 +70,8 @@
   let gameStartedAt = null;
   let savedResultId = null;
   let resetFocusTarget = null;
+  let devModeActive = false;
+  let devCodeBuffer = '';
 
   function readPreferences() {
     try {
@@ -70,6 +84,68 @@
     botColor = opposite(userColor);
     orientation = userColor;
     document.getElementById('timeControl').value = String(timeSetting);
+  }
+
+  function readDevModePreference() {
+    try {
+      devModeActive = window.sessionStorage.getItem(DEV_MODE_STORAGE_KEY) === '1';
+    } catch (_) {
+      devModeActive = false;
+    }
+  }
+
+  function renderDevMode() {
+    document.documentElement.classList.toggle('is-dev-mode', devModeActive);
+    if (versionChipElement) {
+      versionChipElement.innerHTML = `<span aria-hidden="true"></span> ${devModeActive ? 'АЛЬФА · DEV MODE' : 'АЛЬФА · В БРАУЗЕРЕ'}`;
+    }
+    if (footerVersionElement) {
+      footerVersionElement.textContent = devModeActive ? 'FAIRPLAY CHESS · АЛЬФА DEV MODE' : 'FAIRPLAY CHESS · АЛЬФА';
+    }
+    if (faviconSvgElement) faviconSvgElement.href = devModeActive ? './favicon-dev.svg' : './favicon.svg';
+    if (faviconIcoElement) faviconIcoElement.href = devModeActive ? './favicon-dev.ico' : './favicon.ico';
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute('content', devModeActive ? '#fff8f2' : '#f5f6f2');
+    if (fairplayDevPanelElement) fairplayDevPanelElement.hidden = !devModeActive;
+    if (devModeActive) resetFairplayAudit();
+    document.title = devModeActive ? 'FairPlay Chess · Alpha Dev Mode' : 'FairPlay Chess — играй честно';
+  }
+
+  function toggleDevMode() {
+    devModeActive = !devModeActive;
+    try {
+      if (devModeActive) window.sessionStorage.setItem(DEV_MODE_STORAGE_KEY, '1');
+      else window.sessionStorage.removeItem(DEV_MODE_STORAGE_KEY);
+    } catch (_) { /* the mode still works until this page is closed */ }
+    renderDevMode();
+    if (devModeActive) navigateTo('fairplay');
+    showToast(devModeActive ? 'Alpha Dev Mode включён. Fair Play Lab открыт.' : 'Dev Mode выключен.');
+  }
+
+  function trackDevModeSequence(event) {
+    if (event.key === 'Shift' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) {
+      devCodeBuffer = '';
+      return;
+    }
+    const target = event.target;
+    const editable = target && (target.isContentEditable || (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')));
+    if (editable) {
+      devCodeBuffer = '';
+      return;
+    }
+    const letter = event.code && /^Key[A-Z]$/.test(event.code)
+      ? event.code.slice(-1).toLowerCase()
+      : /^[a-z]$/i.test(event.key || '') ? event.key.toLowerCase() : '';
+    if (!letter) {
+      devCodeBuffer = '';
+      return;
+    }
+    devCodeBuffer = (devCodeBuffer + letter).slice(-DEV_MODE_SEQUENCE.length);
+    if (devCodeBuffer === DEV_MODE_SEQUENCE) {
+      devCodeBuffer = '';
+      toggleDevMode();
+    }
   }
 
   function savePreferences() {
@@ -382,6 +458,51 @@
     return { over: false, inCheck: Core.isInCheck(game, game.side), legal };
   }
 
+  function replayCurrentGameForFairPlay() {
+    let replay = Core.createGame();
+    for (let index = 0; index < moveRecords.length; index++) {
+      const record = moveRecords[index];
+      if (!record || record.color !== replay.side) {
+        return { ok: false, message: `Расхождение на полуходе ${index + 1}: сторона хода не совпала с журналом.` };
+      }
+      const legal = Core.getLegalMoves(replay);
+      const move = legal.find(candidate => candidate.from === record.from && candidate.to === record.to &&
+        (candidate.promotion || '') === (record.promotion || ''));
+      if (!move) {
+        return { ok: false, message: `Расхождение на полуходе ${index + 1}: ход отсутствует среди легальных.` };
+      }
+      replay = Core.makeMove(replay, move);
+    }
+
+    const samePosition = Core.positionKey(replay) === Core.positionKey(game);
+    const sameCounters = replay.halfmove === game.halfmove && replay.fullmove === game.fullmove;
+    if (!samePosition || !sameCounters) {
+      return { ok: false, message: 'Журнал ходов легален, но итоговая позиция не совпала с доской.' };
+    }
+    const plies = moveRecords.length;
+    return {
+      ok: true,
+      message: `${plies} ${russianPlural(plies, 'полуход', 'полухода', 'полуходов')} повторно проверено; позиция совпадает с журналом.`
+    };
+  }
+
+  function resetFairplayAudit() {
+    if (!fairplayAuditStatusElement || !fairplayAuditStateLabel || !fairplayAuditSummary) return;
+    fairplayAuditStatusElement.dataset.state = 'idle';
+    fairplayAuditStateLabel.textContent = 'Проверка ещё не запускалась';
+    fairplayAuditSummary.textContent = moveRecords.length
+      ? 'Партия изменилась — запусти сверку ещё раз.'
+      : 'Здесь появится результат сверки ходов.';
+  }
+
+  function runFairplayAudit() {
+    if (!devModeActive || !fairplayAuditStatusElement || !fairplayAuditStateLabel || !fairplayAuditSummary) return;
+    const result = replayCurrentGameForFairPlay();
+    fairplayAuditStatusElement.dataset.state = result.ok ? 'ok' : 'mismatch';
+    fairplayAuditStateLabel.textContent = result.ok ? 'Журнал и доска совпадают' : 'Найдено расхождение';
+    fairplayAuditSummary.textContent = result.message;
+  }
+
   function describeOutcome(outcome) {
     if (!outcome) return { title: 'Партия окончена', text: 'Можно сыграть ещё одну.', mark: '♔' };
     if (outcome.reason === 'mate') {
@@ -653,6 +774,7 @@
     moveRecords.push({ san, color: game.side, from: move.from, to: move.to, capture: captured, promotion: move.promotion || null });
     recordPosition(next);
     game = next;
+    resetFairplayAudit();
     selectedSquare = null;
     selectedMoves = [];
     hintMove = null;
@@ -897,6 +1019,7 @@
     lastOutcome = null;
     gameStartedAt = null;
     savedResultId = null;
+    resetFairplayAudit();
     promotionModal.classList.add('is-hidden');
     buildBotList();
     updateProfileDetails();
@@ -911,6 +1034,7 @@
     if (!snapshot) return false;
     game = snapshot.game;
     moveRecords = snapshot.records;
+    resetFairplayAudit();
     clocks = Object.assign({}, snapshot.clocks || clocks);
     clockStarted = Boolean(snapshot.clockStarted);
     gameStartedAt = snapshot.gameStartedAt || null;
@@ -1264,6 +1388,8 @@
     document.getElementById('cancelStatsReset').addEventListener('click', () => closeStatsReset(true));
     document.getElementById('confirmStatsReset').addEventListener('click', clearLocalStats);
     statsResetModal.addEventListener('click', event => { if (event.target === statsResetModal) closeStatsReset(true); });
+    if (fairplayAuditButton) fairplayAuditButton.addEventListener('click', runFairplayAudit);
+    if (devModeExitButton) devModeExitButton.addEventListener('click', toggleDevMode);
     window.addEventListener('storage', event => {
       if (event.key === Stats.STORAGE_KEY || event.key === null) {
         localGameStats = parseLocalStats(event.newValue);
@@ -1280,6 +1406,7 @@
       if (move) applyMove(move, 'player');
     });
     document.addEventListener('keydown', event => {
+      trackDevModeSequence(event);
       if (event.key === 'Escape') {
         if (!infoModal.classList.contains('is-hidden')) closeInfo();
         if (!promotionModal.classList.contains('is-hidden')) closePromotion();
@@ -1295,6 +1422,8 @@
 
   function init() {
     readPreferences();
+    readDevModePreference();
+    renderDevMode();
     localGameStats = readLocalStats();
     buildBotList();
     buildRivalShowcase();

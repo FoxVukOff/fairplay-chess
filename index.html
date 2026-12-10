@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f6f2">
   <meta name="description" content="FairPlay Chess — шахматы против пяти уровней ботов. Выбирай соперника, настраивай партию и играй в браузере.">
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="alternate icon" href="./favicon.ico" sizes="any">
+  <link id="siteFaviconSvg" rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link id="siteFaviconIco" rel="alternate icon" href="./favicon.ico" sizes="any">
   <link rel="canonical" href="https://fairplay-chess.vercel.app/">
   <meta property="og:title" content="FairPlay Chess — играй честно">
   <meta property="og:description" content="Пять характеров соперников, шахматная доска и личные результаты — в одном браузере.">
@@ -111,7 +111,7 @@
           <span class="breadcrumb-current" id="breadcrumbCurrent">Игра против бота</span>
         </div>
         <div class="topbar-actions">
-          <span class="session-chip"><span></span> АЛЬФА · В БРАУЗЕРЕ</span>
+          <span class="session-chip" id="versionChip"><span></span> АЛЬФА · В БРАУЗЕРЕ</span>
           <button class="icon-button sound-toggle" type="button" id="soundToggle" data-action="sound" aria-label="Выключить звук" aria-pressed="true" title="Звук включён">
             <svg class="sound-on-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
             <svg class="sound-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9v6h3.4l4.6 3.5v-13L7.9 9H4.5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
@@ -186,7 +186,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h12l-2.2 4L17 13H5"/></svg><span>Сдаться</span>
               </button>
             </div>
-            <div class="play-disclaimer"><span class="disclaimer-dot"></span> Без регистрации — партия и её история остаются в этом браузере.</div>
+            <div class="play-disclaimer"><span class="disclaimer-dot"></span> Fair Play — в разработке. Пока доступны партии с ИИ.</div>
           </div>
 
           <aside class="right-column">
@@ -318,9 +318,33 @@
             </div>
           </div>
 
+          <section class="dev-lab-panel" id="fairplayDevPanel" aria-labelledby="devLabTitle" hidden>
+            <div class="dev-lab-heading">
+              <div>
+                <span class="dev-lab-kicker"><i></i> ALPHA DEV MODE · ЭКСПЕРИМЕНТ</span>
+                <h2 id="devLabTitle">Fair Play Lab</h2>
+                <p>Первый прототип проверяет, совпадает ли текущая позиция с журналом легальных ходов.</p>
+              </div>
+              <button class="dev-mode-badge" id="exitDevMode" type="button" title="Выключить Alpha Dev Mode">ВЫКЛЮЧИТЬ DEV MODE</button>
+            </div>
+            <div class="dev-audit-card">
+              <div class="dev-audit-copy">
+                <span class="panel-kicker">ЛОКАЛЬНАЯ ПРОВЕРКА · ЭТА ПАРТИЯ</span>
+                <strong>Целостность записи ходов</strong>
+                <p>Движок заново проиграет ходы и сравнит результат с доской.</p>
+              </div>
+              <button class="dev-audit-button" type="button" id="runFairplayAudit">Проверить партию <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="dev-audit-status" id="fairplayAuditStatus" data-state="idle" role="status" aria-live="polite">
+              <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Проверка ещё не запускалась</strong>
+            </div>
+            <p class="dev-audit-summary" id="fairplayAuditSummary">Здесь появится результат сверки ходов.</p>
+            <div class="dev-lab-disclaimer"><strong>Важно:</strong> это локальный прототип сверки, а не античит. Он не обнаруживает надёжно внешние подсказки и не защищает браузер от вмешательства.</div>
+          </section>
+
           <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
             <div class="fairplay-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
-            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Античит пока не активен.</h2><p>В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.</p></div>
+            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p>В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.</p></div>
           </section>
 
           <div class="fairplay-facts-grid">
@@ -350,7 +374,7 @@
           </div>
         </section>
 
-        <footer class="page-footer"><span>FAIRPLAY CHESS <i>·</i> АЛЬФА</span><span>Сначала честная игра. Потом — всё остальное.</span></footer>
+        <footer class="page-footer"><span id="footerVersion">FAIRPLAY CHESS · АЛЬФА</span><span>Сначала честная игра. Потом — всё остальное.</span></footer>
       </div>
     </main>
     <nav class="mobile-nav" aria-label="Разделы приложения">
