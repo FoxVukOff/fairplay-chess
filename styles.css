@@ -70,7 +70,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .nav-link.is-active { color: var(--forest); background: #eef3e8; font-weight: 700; }
 .nav-link.is-active > svg { stroke-width: 2; }
 .nav-active-mark { width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: #80a944; box-shadow: 0 0 0 3px rgba(128, 169, 68, .12); }
-.nav-soon { margin-left: auto; padding: 4px 6px; border-radius: 5px; background: #f4f3e9; color: #a79765; font-size: 8px; font-weight: 850; letter-spacing: .7px; }
+.nav-soon { margin-left: auto; padding: 4px 6px; border-radius: 5px; background: #f4f3e9; color: #a79765; font-size: 8px; font-weight: 850; letter-spacing: .7px; white-space: nowrap; }
 .sidebar-spacer { flex: 1; min-height: 26px; }
 .sidebar-promo {
   position: relative;
@@ -90,7 +90,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .promo-progress { height: 3px; margin: 15px 0 9px; overflow: hidden; border-radius: 6px; background: #dce6cd; }
 .promo-progress span { display: block; width: 34%; height: 100%; border-radius: inherit; background: #8da95e; }
 .promo-foot { display: flex; align-items: center; justify-content: space-between; color: #99a28c; font-size: 8px; font-weight: 850; letter-spacing: .9px; }
-.promo-coming { padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,.7); color: #8b9a72; }
+.promo-coming { padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,.7); color: #8b9a72; white-space: nowrap; }
 .sidebar-user { display: flex; align-items: center; gap: 10px; padding: 12px 7px 0; border-top: 1px solid #edf0eb; }
 .guest-avatar { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 10px; background: #e7eee0; color: #4d7045; font-size: 12px; font-weight: 800; }
 .guest-copy { display: flex; flex-direction: column; gap: 2px; }
@@ -121,11 +121,8 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .hero-copy { min-width: 0; }
 .hero-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 13px; color: #82907e; font-size: 9px; font-weight: 850; letter-spacing: 1.15px; }
 .eyebrow-dot { width: 7px; height: 7px; border-radius: 2px; background: #a3c767; transform: rotate(45deg); }
-.hero-index { margin-left: 5px; color: #b5bdb3; font-weight: 700; letter-spacing: 1px; }
-.hero-index i { margin: 0 2px; color: #d0d5cd; font-style: normal; }
 .hero h1 { margin: 0; color: #1c3125; font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 3.3vw, 47px); font-weight: 500; line-height: .99; letter-spacing: -1.75px; }
 .hero h1 > span { color: #648843; font-style: italic; }
-.hero h1 > b { color: #35483a; font-family: inherit; font-size: .69em; font-weight: 500; letter-spacing: -.8px; }
 .hero-copy > p { max-width: 580px; margin: 12px 0 0; color: #7e8980; font-size: 12px; line-height: 1.6; }
 .hero-status { min-width: 275px; max-width: 320px; display: flex; align-items: center; gap: 12px; padding: 14px 15px; border: 1px solid #e2e9d8; border-radius: 14px; background: linear-gradient(130deg, #f0f5e7, #fafbf7); }
 .hero-status-icon { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid #dce8cc; border-radius: 11px; background: #e4efd4; color: #678a47; }
@@ -134,7 +131,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .hero-status-copy > span { color: #8f9c85; font-size: 8px; font-weight: 850; letter-spacing: .8px; }
 .hero-status-copy > strong { color: #3e5b37; font-size: 12px; font-weight: 750; }
 .hero-status-copy > small { color: #929d8c; font-size: 9px; }
-.soon-pill { align-self: flex-start; padding: 5px 7px; border-radius: 5px; background: white; color: #879875; font-size: 8px; font-weight: 850; letter-spacing: .6px; }
+.soon-pill { align-self: flex-start; padding: 5px 7px; border-radius: 5px; background: white; color: #879875; font-size: 8px; font-weight: 850; letter-spacing: .6px; white-space: nowrap; }
 
 .game-layout { display: grid; grid-template-columns: minmax(410px, 630px) minmax(305px, 354px); justify-content: center; align-items: start; gap: clamp(22px, 2.4vw, 35px); }
 .play-column { min-width: 0; }
@@ -287,10 +284,10 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .fairplay-card { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 14px 14px 14px; border-color: #e5ebdc; background: #f7f9f2; }
 .fairplay-card-icon { width: 29px; height: 29px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; background: #e8efd9; color: #718e4f; }
 .fairplay-card-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
-.fairplay-card-copy { min-width: 0; padding-right: 37px; }
+.fairplay-card-copy { min-width: 0; padding-right: 50px; }
 .fairplay-card-copy h3 { margin: 5px 0 5px; color: #465a42; font-family: Georgia, "Times New Roman", serif; font-size: 14px; font-weight: 550; line-height: 1.15; letter-spacing: -.2px; }
 .fairplay-card-copy p { margin: 0; color: #899488; font-size: 9px; line-height: 1.5; }
-.fairplay-card-tag { position: absolute; top: 14px; right: 13px; padding: 4px 6px; border: 1px solid #e4eadb; border-radius: 4px; background: #fff; color: #879a70; font-size: 7px; font-weight: 850; letter-spacing: .5px; }
+.fairplay-card-tag { position: absolute; top: 14px; right: 13px; padding: 4px 6px; border: 1px solid #e4eadb; border-radius: 4px; background: #fff; color: #879a70; font-size: 7px; font-weight: 850; letter-spacing: .5px; white-space: nowrap; }
 .page-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding-top: 13px; border-top: 1px solid #e5e9e2; color: #a0aaa0; font-size: 8px; }
 .page-footer > span:first-child { font-weight: 850; letter-spacing: 1px; }
 .page-footer i { color: #b8c98b; font-style: normal; }
@@ -372,9 +369,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .session-chip > span { width: 5px; height: 5px; }
   .page-wrap { padding-inline: 12px; }
   .hero-eyebrow { font-size: 8px; letter-spacing: .7px; }
-  .hero-index { margin-left: 0; }
   .hero h1 { font-size: 37px; }
-  .hero h1 > b { font-size: .65em; letter-spacing: -.8px; }
   .opponent-bar, .user-bar { min-height: 51px; }
   .player-status-group { gap: 5px; }
   .player-avatar { width: 33px; height: 33px; border-radius: 9px; font-size: 24px; }
@@ -491,6 +486,55 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 }
 @media (max-width: 460px) {
   .piece { font-size: clamp(27px, 9.1vw, 42px); }
+}
+.announcement-carousel {
+  flex: 0 0 auto;
+  margin: 0 2px 14px;
+  padding: 11px 11px 9px;
+  border: 1px solid #e7ebe3;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #fff 0%, #f8faf5 100%);
+  box-shadow: 0 5px 15px rgba(42, 54, 42, .035);
+}
+.announcement-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: #849184; font-size: 8px; font-weight: 850; letter-spacing: .9px; }
+.announcement-count { color: #a3aca2; font-size: 8px; font-variant-numeric: tabular-nums; letter-spacing: .4px; }
+.announcement-viewport { overflow: hidden; border-radius: 7px; touch-action: pan-y; }
+.announcement-track { display: flex; width: 100%; transition: transform .42s cubic-bezier(.2,.75,.25,1); will-change: transform; }
+.announcement-slide { min-width: 0; flex: 0 0 100%; display: flex; align-items: flex-start; gap: 8px; padding: 1px 1px 2px; }
+.announcement-icon { width: 29px; height: 29px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; background: #edf3e3; color: #69894b; font-family: "DejaVu Sans", serif; font-size: 19px; line-height: 1; }
+.announcement-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+.bot-announcement-icon { background: #eef1e9; color: #5c7452; }
+.announcement-copy { min-width: 0; }
+.announcement-copy strong { display: block; margin-top: 1px; color: #455646; font-size: 9px; font-weight: 750; line-height: 1.3; }
+.announcement-copy p { margin: 4px 0 0; color: #7f8b7f; font-size: 9px; line-height: 1.45; }
+.announcement-controls { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; }
+.announcement-dots { display: flex; align-items: center; gap: 1px; }
+.announcement-dot { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.announcement-dot::before { content: ""; width: 6px; height: 6px; border-radius: 10px; background: #d8dfd2; transition: width .18s ease, background .18s ease; }
+.announcement-dot.is-active::before { width: 15px; background: #88a866; }
+.announcement-arrows { display: flex; gap: 4px; }
+.announcement-arrow { width: 26px; height: 26px; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid #e6ebe2; border-radius: 7px; background: #fff; color: #778677; cursor: pointer; font-family: Georgia, serif; font-size: 19px; line-height: 1; transition: background .16s, border-color .16s, color .16s; }
+.announcement-arrow:hover { border-color: #cddbc1; background: #f0f5e8; color: #486642; }
+@media (max-height: 760px) and (min-width: 761px) {
+  .sidebar-section-label { margin-top: 30px; }
+  .sidebar-promo { padding-top: 13px; padding-bottom: 11px; }
+  .sidebar-promo h2 { margin-top: 10px; font-size: 18px; }
+  .sidebar-promo p { font-size: 9px; }
+  .announcement-carousel { padding: 8px 9px 7px; }
+}
+@media (max-width: 760px) {
+  .announcement-carousel { width: min(100%, 620px); margin: 0 auto 20px; padding: 13px 14px 11px; }
+  .announcement-heading { margin-bottom: 10px; font-size: 9px; }
+  .announcement-viewport { border-radius: 10px; }
+  .announcement-slide { gap: 10px; padding: 2px; }
+  .announcement-icon { width: 34px; height: 34px; border-radius: 10px; }
+  .announcement-icon svg { width: 18px; height: 18px; }
+  .bot-announcement-icon { font-size: 22px; }
+  .announcement-copy strong { font-size: 12px; }
+  .announcement-copy p { font-size: 11px; line-height: 1.5; }
+  .announcement-controls { margin-top: 10px; }
+  .announcement-dot { width: 28px; height: 28px; }
+  .announcement-arrow { width: 30px; height: 30px; }
 }
 @media (max-width: 460px) {
   .board-shell { border-width: 6px; border-radius: 10px; }

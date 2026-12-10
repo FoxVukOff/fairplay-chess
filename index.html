@@ -42,17 +42,17 @@
         </button>
         <button class="nav-link" type="button" data-nav="fairplay">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3Z"/><path d="m8.7 12 2.2 2.2 4.6-4.8"/></svg>
-          <span>Fair Play</span><span class="nav-soon">СКОРО</span>
+          <span>Fair Play</span><span class="nav-soon">РАЗРАБ.</span>
         </button>
         <button class="nav-link" type="button" data-nav="stats">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V11M12 16V5.5M17.5 16V8.5"/></svg>
-          <span>Статистика</span>
+          <span>Статистика</span><span class="nav-soon">СКОРО</span>
         </button>
       </nav>
 
       <div class="sidebar-spacer"></div>
 
-      <section class="sidebar-promo" aria-label="Fair Play скоро">
+      <section class="sidebar-promo" aria-label="Античит в разработке">
         <div class="promo-topline">
           <span class="promo-shield" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg>
@@ -62,12 +62,42 @@
         <h2>Ради честной<br>игры.</h2>
         <p>Fair Play — причина, по которой создан проект. Античит сейчас в разработке.</p>
         <div class="promo-progress"><span></span></div>
-        <div class="promo-foot"><span>АНТИЧИТ</span><span class="promo-coming">СКОРО</span></div>
+        <div class="promo-foot"><span>АНТИЧИТ</span><span class="promo-coming">РАЗРАБ.</span></div>
+      </section>
+
+      <section class="announcement-carousel" id="announcementCarousel" aria-label="Объявления проекта" aria-roledescription="карусель">
+        <div class="announcement-heading">
+          <span>ОБЪЯВЛЕНИЯ</span><span class="announcement-count" id="announcementCount">01 / 02</span>
+        </div>
+        <div class="announcement-viewport" id="announcementViewport">
+          <div class="announcement-track" id="announcementTrack" aria-live="off">
+            <article class="announcement-slide" role="group" aria-roledescription="слайд" aria-label="1 из 2">
+              <span class="announcement-icon fairplay-announcement-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg>
+              </span>
+              <div class="announcement-copy"><strong>Fair Play в разработке</strong><p>Античит — главная цель проекта. В этой версии его ещё нет.</p></div>
+            </article>
+            <article class="announcement-slide" role="group" aria-roledescription="слайд" aria-label="2 из 2" aria-hidden="true">
+              <span class="announcement-icon bot-announcement-icon" aria-hidden="true">♞</span>
+              <div class="announcement-copy"><strong>Сейчас доступны боты</strong><p>Пять уровней сложности, часы и подсказки. Аккаунтов и онлайн-матчей нет.</p></div>
+            </article>
+          </div>
+        </div>
+        <div class="announcement-controls">
+          <div class="announcement-dots" id="announcementDots" role="group" aria-label="Выбрать объявление">
+            <button type="button" class="announcement-dot is-active" data-announcement-index="0" aria-label="Объявление 1 из 2" aria-current="true" aria-controls="announcementTrack"></button>
+            <button type="button" class="announcement-dot" data-announcement-index="1" aria-label="Объявление 2 из 2" aria-current="false" aria-controls="announcementTrack"></button>
+          </div>
+          <div class="announcement-arrows">
+            <button type="button" class="announcement-arrow" data-announcement="prev" aria-label="Предыдущее объявление" aria-controls="announcementTrack">‹</button>
+            <button type="button" class="announcement-arrow" data-announcement="next" aria-label="Следующее объявление" aria-controls="announcementTrack">›</button>
+          </div>
+        </div>
       </section>
 
       <div class="sidebar-user">
-        <div class="guest-avatar">Г</div>
-        <div class="guest-copy"><strong>Гость</strong><span>Партия против ИИ</span></div>
+        <div class="guest-avatar" aria-hidden="true">Б</div>
+        <div class="guest-copy"><strong>Без аккаунта</strong><span>Системы аккаунтов сейчас нет</span></div>
         <span class="guest-dot" title="Игра работает в браузере"></span>
       </div>
     </aside>
@@ -94,16 +124,16 @@
       <div class="page-wrap">
         <section class="hero">
           <div class="hero-copy">
-            <div class="hero-eyebrow"><span class="eyebrow-dot"></span> ШАХМАТЫ, ГДЕ ГЛАВНОЕ — ИГРА <span class="hero-index">01 <i>/</i> 03</span></div>
-            <h1>Играй <span>честно.</span><br><b>Думай на ход вперёд.</b></h1>
-            <p>Тренируйся с ботом своего уровня. Без рейтингового давления — только ты, доска и следующий точный ход.</p>
+            <div class="hero-eyebrow"><span class="eyebrow-dot"></span> БОТ-АРЕНА · ШАХМАТЫ ПРОТИВ ИИ</div>
+            <h1>Партия <span>против ИИ.</span></h1>
+            <p>Выбери один из пяти уровней сложности, свою сторону и контроль времени.</p>
           </div>
-          <div class="hero-status" role="note" aria-label="Fair Play появится позже">
+          <div class="hero-status" role="note" aria-label="Fair Play-античит в разработке">
             <div class="hero-status-icon" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5 27 8v7.6c0 6.6-4.5 11.5-11 14.4C9.5 27.1 5 22.2 5 15.6V8l11-4.5Z"/><path d="m11.4 16.2 3.1 3 6.2-6.5"/></svg>
             </div>
             <div class="hero-status-copy"><span>ПРОЕКТ СОЗДАН РАДИ FAIR PLAY</span><strong>Античит в разработке</strong><small>Пока доступны только партии с ИИ</small></div>
-            <span class="soon-pill">СКОРО</span>
+            <span class="soon-pill">РАЗРАБ.</span>
           </div>
         </section>
 
@@ -134,7 +164,7 @@
             <div class="user-bar">
               <div class="player-identity">
                 <div class="player-avatar user-avatar" id="userAvatar">♙</div>
-                <div class="player-info"><strong>Ты</strong><span id="userSideLabel">БЕЛЫЕ · ГОСТЬ</span></div>
+                <div class="player-info"><strong>Ты</strong><span id="userSideLabel">БЕЛЫЕ · БЕЗ АККАУНТА</span></div>
                 <span class="you-tag">ЭТО ТЫ</span>
               </div>
               <div class="clock-display" id="userClock" aria-label="Твои часы">—:——</div>
@@ -206,7 +236,7 @@
             <section class="panel-card fairplay-card" role="note">
               <div class="fairplay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
               <div class="fairplay-card-copy"><span class="panel-kicker">03 / СМЫСЛ ПРОЕКТА</span><h3>Fair Play — причина, по которой мы здесь</h3><p>Проект создан вокруг честной игры. Главный античит в разработке; пока доступны только партии против ИИ.</p></div>
-              <span class="fairplay-card-tag">СКОРО</span>
+              <span class="fairplay-card-tag">РАЗРАБ.</span>
             </section>
           </aside>
         </section>
@@ -223,8 +253,8 @@
       <div class="modal-mark" aria-hidden="true">♘</div>
       <span class="panel-kicker">FAIRPLAY CHESS · БЕТА</span>
       <h2 id="modalTitle">Честная игра — в основе.</h2>
-      <p>FairPlay Chess создан именно ради честной игры: главная функция проекта — встроенный Fair Play-античит. Сейчас он в разработке и в этой версии ещё не реализован. Пока доступны только шахматы против ботов, выбор сложности и партия против ИИ в браузере.</p>
-      <div class="modal-facts"><span><i></i> Без регистрации</span><span><i></i> Игра против ИИ</span><span><i></i> Fair Play — скоро</span></div>
+      <p>FairPlay Chess создан именно ради честной игры: главная функция проекта — встроенный Fair Play-античит. Сейчас он в разработке и в этой версии ещё не реализован. Доступны партии против ботов и выбор сложности; аккаунтов, онлайн-матчей и работающей античит-проверки нет.</p>
+      <div class="modal-facts"><span><i></i> Без регистрации</span><span><i></i> Игра против ИИ</span><span><i></i> Fair Play — в разработке</span></div>
       <button class="primary-button modal-ok" type="button" id="modalOk">Понятно <span class="button-arrow">↗</span></button>
     </div>
   </div>

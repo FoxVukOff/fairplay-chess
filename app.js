@@ -47,6 +47,8 @@
   let soundEnabled = true;
   let audioContext = null;
   let animateLatestMove = false;
+  let announcementIndex = 0;
+  let announcementTimer = null;
   let lastOutcome = null;
 
   function readPreferences() {
@@ -134,7 +136,7 @@
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botAvatar').textContent = glyph(profile.piece);
     document.getElementById('userAvatar').textContent = glyph('P');
-    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · ГОСТЬ`;
+    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
     document.querySelectorAll('.bot-choice').forEach(button => {
       const selected = Number(button.dataset.level) === selectedLevel;
       button.classList.toggle('is-selected', selected);
@@ -235,7 +237,7 @@
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botName').textContent = profile.name;
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
-    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · ГОСТЬ`;
+    document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
   }
 
   function formatClock(seconds) {
@@ -773,6 +775,113 @@
     } catch (_) { /* audio is an enhancement; unsupported devices remain silent */ }
   }
 
+  function setAnnouncement(index, restartTimer) {
+    const carousel = document.getElementById('announcementCarousel');
+    const track = carousel && carousel.querySelector('#announcementTrack');
+    if (!carousel || !track) return;
+    const slides = Array.from(track.querySelectorAll('.announcement-slide'));
+    if (!slides.length) return;
+
+    announcementIndex = (index + slides.length) % slides.length;
+    track.style.transform = `translateX(-${announcementIndex * 100}%)`;
+    const count = carousel.querySelector('#announcementCount');
+    if (count) count.textContent = `${String(announcementIndex + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+
+    slides.forEach((slide, slideIndex) => {
+      slide.setAttribute('aria-hidden', slideIndex === announcementIndex ? 'false' : 'true');
+    });
+    carousel.querySelectorAll('.announcement-dot').forEach((dot, dotIndex) => {
+      const active = dotIndex === announcementIndex;
+      dot.classList.toggle('is-active', active);
+      dot.setAttribute('aria-current', active ? 'true' : 'false');
+      dot.setAttribute('aria-label', `Объявление ${dotIndex + 1} из ${slides.length}`);
+    });
+    if (restartTimer) startAnnouncementRotation();
+  }
+
+  function stopAnnouncementRotation() {
+    if (announcementTimer) {
+      clearInterval(announcementTimer);
+      announcementTimer = null;
+    }
+  }
+
+  function startAnnouncementRotation() {
+    stopAnnouncementRotation();
+    const carousel = document.getElementById('announcementCarousel');
+    const slides = carousel ? carousel.querySelectorAll('.announcement-slide') : [];
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!carousel || slides.length < 2 || !carousel.getClientRects().length || document.hidden || prefersReducedMotion || carousel.matches(':hover') || carousel.contains(document.activeElement)) return;
+    announcementTimer = setInterval(() => setAnnouncement(announcementIndex + 1, false), 6500);
+  }
+
+  function positionAnnouncementCarousel() {
+    const carousel = document.getElementById('announcementCarousel');
+    const sidebar = document.querySelector('.sidebar');
+    const pageWrap = document.querySelector('.page-wrap');
+    const hero = pageWrap && pageWrap.querySelector('.hero');
+    const promo = sidebar && sidebar.querySelector('.sidebar-promo');
+    if (!carousel || !sidebar || !pageWrap || !hero || !promo) return;
+
+    const isMobile = window.matchMedia
+      ? window.matchMedia('(max-width: 760px)').matches
+      : window.innerWidth <= 760;
+    const anchor = isMobile ? hero : promo;
+    if (anchor.nextElementSibling !== carousel) anchor.after(carousel);
+  }
+
+  function initAnnouncementCarousel() {
+    const carousel = document.getElementById('announcementCarousel');
+    const viewport = document.getElementById('announcementViewport');
+    if (!carousel || !viewport) return;
+    carousel.addEventListener('click', event => {
+      const arrow = event.target.closest('[data-announcement]');
+      if (arrow) {
+        setAnnouncement(announcementIndex + (arrow.dataset.announcement === 'next' ? 1 : -1), true);
+        return;
+      }
+      const dot = event.target.closest('[data-announcement-index]');
+      if (dot) setAnnouncement(Number(dot.dataset.announcementIndex), true);
+    });
+    carousel.addEventListener('mouseenter', stopAnnouncementRotation);
+    carousel.addEventListener('mouseleave', startAnnouncementRotation);
+    carousel.addEventListener('focusin', stopAnnouncementRotation);
+    carousel.addEventListener('focusout', event => {
+      if (!carousel.contains(event.relatedTarget)) startAnnouncementRotation();
+    });
+
+    let touchStart = null;
+    viewport.addEventListener('touchstart', event => {
+      const touch = event.changedTouches[0];
+      if (touch) touchStart = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
+    viewport.addEventListener('touchend', event => {
+      const touch = event.changedTouches[0];
+      if (!touch || !touchStart) return;
+      const deltaX = touch.clientX - touchStart.x;
+      const deltaY = touch.clientY - touchStart.y;
+      touchStart = null;
+      if (Math.abs(deltaX) > 38 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+        setAnnouncement(announcementIndex + (deltaX < 0 ? 1 : -1), true);
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+
+    document.addEventListener('visibilitychange', () => document.hidden ? stopAnnouncementRotation() : startAnnouncementRotation());
+    window.addEventListener('resize', () => {
+      positionAnnouncementCarousel();
+      startAnnouncementRotation();
+    }, { passive: true });
+    const reducedMotionQuery = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reducedMotionQuery) {
+      const updateMotionPreference = () => reducedMotionQuery.matches ? stopAnnouncementRotation() : startAnnouncementRotation();
+      if (reducedMotionQuery.addEventListener) reducedMotionQuery.addEventListener('change', updateMotionPreference);
+      else if (reducedMotionQuery.addListener) reducedMotionQuery.addListener(updateMotionPreference);
+    }
+    setAnnouncement(0, false);
+    startAnnouncementRotation();
+  }
+
   function showToast(message) {
     toastElement.textContent = message;
     toastElement.classList.add('is-visible');
@@ -882,9 +991,9 @@
       if (section === 'play') window.scrollTo({ top: 0, behavior: 'smooth' });
       else if (section === 'bots') document.getElementById('setupCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
       else if (section === 'fairplay') {
-        openInfo('Fair Play появится скоро.');
+        openInfo('Fair Play-античит в разработке.');
       } else if (section === 'stats') {
-        showToast('Статистика и история партий появятся в будущей версии.');
+        showToast('Раздел статистики — скоро.');
       }
     }));
   }
@@ -895,6 +1004,8 @@
     updateProfileDetails();
     updateSoundButton();
     bindEvents();
+    positionAnnouncementCarousel();
+    initAnnouncementCarousel();
     worker = createWorker();
     renderAll();
     window.setInterval(tickClock, 1000);
