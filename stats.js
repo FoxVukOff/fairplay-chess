@@ -91,6 +91,15 @@
     return games.filter(game => game && game.id !== id).slice(-MAX_GAMES);
   }
 
+  function russianPlural(count, one, few, many) {
+    const absolute = Math.abs(Math.trunc(Number(count) || 0)) % 100;
+    const lastDigit = absolute % 10;
+    if (absolute > 10 && absolute < 20) return many;
+    if (lastDigit === 1) return one;
+    if (lastDigit >= 2 && lastDigit <= 4) return few;
+    return many;
+  }
+
   function summarize(games) {
     const safeGames = (Array.isArray(games) ? games : []).map(normalizeRecord).filter(Boolean);
     const summary = {
@@ -132,6 +141,7 @@
     clear,
     append,
     remove,
-    summarize
+    summarize,
+    russianPlural
   };
 });

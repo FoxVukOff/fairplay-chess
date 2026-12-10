@@ -245,7 +245,8 @@
       castling,
       ep,
       halfmove,
-      fullmove: state.fullmove + (color === 'b' ? 1 : 0)
+      fullmove: state.fullmove + (color === 'b' ? 1 : 0),
+      noRepetition: Boolean(state.noRepetition)
     };
   }
 
@@ -255,8 +256,9 @@
       side: other(state.side),
       castling: state.castling,
       ep: -1,
-      halfmove: state.halfmove + 1,
-      fullmove: state.fullmove + (state.side === 'b' ? 1 : 0)
+      halfmove: state.halfmove,
+      fullmove: state.fullmove,
+      noRepetition: true
     };
   }
 
@@ -306,22 +308,110 @@
     return false;
   }
 
+  const MG_VALUES = { p: 100, n: 325, b: 335, r: 500, q: 975, k: 0 };
+  const EG_VALUES = { p: 120, n: 310, b: 330, r: 520, q: 940, k: 0 };
+  const PHASE_WEIGHTS = { p: 0, n: 1, b: 1, r: 2, q: 4, k: 0 };
+  const MAX_PHASE = 24;
+
+  function recordAttack(attacks, color, square) {
+    attacks[color][square]++;
+  }
+
+  function collectPieceActivity(board, square, piece, attacks) {
+    const type = piece.toLowerCase();
+    const color = pieceColor(piece);
+    const file = square & 7;
+    const rank = square >> 3;
+    let mobility = 0;
+
+    if (type === 'p') {
+      const attackRank = rank + (color === 'w' ? 1 : -1);
+      for (const df of [-1, 1]) {
+        const targetFile = file + df;
+        if (inside(targetFile, attackRank)) recordAttack(attacks, color, attackRank * 8 + targetFile);
+      }
+      return 0;
+    }
+
+    if (type === 'n' || type === 'k') {
+      const steps = type === 'n' ? KNIGHT_STEPS : KING_STEPS;
+      for (const [df, dr] of steps) {
+        const targetFile = file + df, targetRank = rank + dr;
+        if (!inside(targetFile, targetRank)) continue;
+        const target = targetRank * 8 + targetFile;
+        recordAttack(attacks, color, target);
+        if (!board[target] || pieceColor(board[target]) !== color) mobility++;
+      }
+      return mobility;
+    }
+
+    const directions = type === 'b' ? BISHOP_DIRS : type === 'r' ? ROOK_DIRS : QUEEN_DIRS;
+    for (const [df, dr] of directions) {
+      let targetFile = file + df, targetRank = rank + dr;
+      while (inside(targetFile, targetRank)) {
+        const target = targetRank * 8 + targetFile;
+        recordAttack(attacks, color, target);
+        if (!board[target]) mobility++;
+        else {
+          if (pieceColor(board[target]) !== color) mobility++;
+          break;
+        }
+        targetFile += df;
+        targetRank += dr;
+      }
+    }
+    return mobility;
+  }
+
+  function pawnSupportsSquare(board, square, color) {
+    const file = square & 7;
+    const rank = square >> 3;
+    const sourceRank = rank + (color === 'w' ? -1 : 1);
+    if (sourceRank < 0 || sourceRank > 7) return false;
+    const pawn = color === 'w' ? 'P' : 'p';
+    return (file > 0 && board[sourceRank * 8 + file - 1] === pawn) ||
+      (file < 7 && board[sourceRank * 8 + file + 1] === pawn);
+  }
+
+  function enemyPawnCanChallenge(board, square, enemyColor) {
+    const file = square & 7;
+    const rank = square >> 3;
+    const sourceRank = rank + (enemyColor === 'w' ? -1 : 1);
+    if (sourceRank < 0 || sourceRank > 7) return false;
+    const pawn = enemyColor === 'w' ? 'P' : 'p';
+    return (file > 0 && board[sourceRank * 8 + file - 1] === pawn) ||
+      (file < 7 && board[sourceRank * 8 + file + 1] === pawn);
+  }
+
+  function alignedAndClear(board, from, to) {
+    const fromFile = from & 7, fromRank = from >> 3;
+    const toFile = to & 7, toRank = to >> 3;
+    if (fromFile !== toFile && fromRank !== toRank) return false;
+    const df = Math.sign(toFile - fromFile), dr = Math.sign(toRank - fromRank);
+    let file = fromFile + df, rank = fromRank + dr;
+    while (file !== toFile || rank !== toRank) {
+      if (board[rank * 8 + file]) return false;
+      file += df;
+      rank += dr;
+    }
+    return true;
+  }
+
   function evaluateWhite(state) {
-    let score = 0;
-    let nonPawnMaterial = 0;
+    const board = state.board;
+    const attacks = { w: Array(64).fill(0), b: Array(64).fill(0) };
+    const mobility = { w: { n: 0, b: 0, r: 0, q: 0 }, b: { n: 0, b: 0, r: 0, q: 0 } };
     const pawns = { w: [], b: [] };
     const pawnFiles = { w: Array(8).fill(0), b: Array(8).fill(0) };
-    const bishops = { w: 0, b: 0 };
+    const bishops = { w: [], b: [] };
     const rooks = { w: [], b: [] };
     const kings = { w: -1, b: -1 };
-
-    for (const piece of state.board) {
-      if (piece && !['p', 'P', 'k', 'K'].includes(piece)) nonPawnMaterial += VALUES[piece.toLowerCase()] || 0;
-    }
-    const endgame = nonPawnMaterial <= 2500;
+    let middleGame = 0;
+    let endGame = 0;
+    let phase = 0;
 
     for (let square = 0; square < 64; square++) {
-      const piece = state.board[square];
+      const piece = board[square];
       if (!piece) continue;
       const type = piece.toLowerCase();
       const color = pieceColor(piece);
@@ -329,44 +419,68 @@
       const file = square & 7;
       const rank = square >> 3;
       const relativeRank = color === 'w' ? rank : 7 - rank;
+      const fileCenter = 3.5 - Math.abs(3.5 - file);
       const center = 7 - (Math.abs(3.5 - file) + Math.abs(3.5 - rank));
-      let positional = 0;
+      let mgPosition = 0;
+      let egPosition = 0;
+
+      middleGame += sign * (MG_VALUES[type] || 0);
+      endGame += sign * (EG_VALUES[type] || 0);
+      phase += PHASE_WEIGHTS[type] || 0;
 
       if (type === 'p') {
         pawns[color].push(square);
         pawnFiles[color][file]++;
-        positional += relativeRank * 8 + Math.max(0, 3 - Math.abs(3.5 - file)) * 2;
-        if (file >= 2 && file <= 5 && relativeRank >= 3) positional += 7;
+        mgPosition += relativeRank * 5 + fileCenter * 2 + (file >= 2 && file <= 5 && relativeRank >= 3 ? 6 : 0);
+        egPosition += relativeRank * 9 + fileCenter * 3;
       } else if (type === 'n') {
-        positional += center * 12 - (relativeRank === 0 ? 10 : 0);
-        if (center >= 5 && relativeRank >= 3 && relativeRank <= 5) positional += 8;
+        mgPosition += center * 7 - (relativeRank === 0 ? 14 : 0);
+        egPosition += center * 5;
       } else if (type === 'b') {
-        bishops[color]++;
-        positional += center * 6 + relativeRank * 1.4;
+        bishops[color].push(square);
+        mgPosition += center * 4 + relativeRank * 1.5;
+        egPosition += center * 4;
       } else if (type === 'r') {
         rooks[color].push(square);
-        positional += relativeRank === 6 ? 18 : 0;
-        positional += relativeRank > 1 ? 3 : 0;
+        mgPosition += relativeRank === 6 ? 18 : relativeRank >= 3 ? 4 : 0;
+        egPosition += relativeRank === 6 ? 22 : relativeRank >= 4 ? 5 : 0;
       } else if (type === 'q') {
-        positional += center * 2;
+        mgPosition += center * 2;
+        egPosition += center * 3;
       } else if (type === 'k') {
         kings[color] = square;
-        positional += endgame ? center * 8 : -center * 6;
-        if (!endgame && (file === 6 || file === 2) && (rank === 0 || rank === 7)) positional += 23;
+        mgPosition -= center * 8;
+        egPosition += center * 10;
+        const homeRank = color === 'w' ? 0 : 7;
+        if (rank === homeRank && (file === 6 || file === 2)) mgPosition += 28;
+        else if (rank === homeRank && file === 4) mgPosition += 7;
       }
-      score += sign * ((VALUES[type] || 0) + positional);
+
+      middleGame += sign * mgPosition;
+      endGame += sign * egPosition;
+      const pieceMobility = collectPieceActivity(board, square, piece, attacks);
+      if (Object.prototype.hasOwnProperty.call(mobility[color], type)) mobility[color][type] += pieceMobility;
     }
+
+    phase = Math.min(MAX_PHASE, phase);
 
     for (const color of ['w', 'b']) {
       const sign = color === 'w' ? 1 : -1;
       const enemy = other(color);
-      if (bishops[color] >= 2) score += sign * 28;
+      if (bishops[color].length >= 2) {
+        middleGame += sign * 32;
+        endGame += sign * 44;
+      }
 
       for (let file = 0; file < 8; file++) {
         const count = pawnFiles[color][file];
-        if (count > 1) score -= sign * (count - 1) * 13;
-        if (count && (file === 0 || pawnFiles[color][file - 1] === 0) && (file === 7 || pawnFiles[color][file + 1] === 0) && !endgame) {
-          score -= sign * count * 10;
+        if (count > 1) {
+          middleGame -= sign * (count - 1) * 14;
+          endGame -= sign * (count - 1) * 18;
+        }
+        if (count && (file === 0 || pawnFiles[color][file - 1] === 0) && (file === 7 || pawnFiles[color][file + 1] === 0)) {
+          middleGame -= sign * count * 12;
+          endGame -= sign * count * 16;
         }
       }
 
@@ -381,39 +495,116 @@
           const isAhead = color === 'w' ? enemyRank > rank : enemyRank < rank;
           if (isAhead && Math.abs(enemyFile - file) <= 1) { passed = false; break; }
         }
+
+        const connected = pawns[color].some(otherSquare => {
+          if (otherSquare === square || Math.abs((otherSquare & 7) - file) !== 1) return false;
+          const otherRank = otherSquare >> 3;
+          const otherRelativeRank = color === 'w' ? otherRank : 7 - otherRank;
+          return Math.abs(otherRelativeRank - relativeRank) <= 1;
+        });
+        if (connected) {
+          middleGame += sign * 5;
+          endGame += sign * 8;
+        }
+
         if (passed && relativeRank >= 3) {
-          const bonus = [0, 0, 0, 7, 14, 25, 42, 0][relativeRank];
-          score += sign * bonus;
+          const mgBonus = [0, 0, 0, 5, 10, 18, 30, 0][relativeRank];
+          let egBonus = [0, 0, 0, 12, 23, 43, 72, 0][relativeRank];
+          const direction = color === 'w' ? 1 : -1;
+          const blockedSquare = square + direction * 8;
+          if (blockedSquare >= 0 && blockedSquare < 64 && board[blockedSquare]) egBonus = Math.round(egBonus * .55);
+          if (pawnSupportsSquare(board, square, color)) egBonus += 8;
+          const enemyKing = kings[enemy];
+          if (enemyKing >= 0) {
+            const promotionSquare = color === 'w' ? 56 + file : file;
+            const enemyDistance = Math.max(Math.abs((enemyKing & 7) - file), Math.abs((enemyKing >> 3) - (promotionSquare >> 3)));
+            const pawnSteps = 7 - relativeRank;
+            egBonus += enemyDistance > pawnSteps ? 16 : -Math.min(20, (pawnSteps - enemyDistance) * 5);
+          }
+          middleGame += sign * mgBonus;
+          endGame += sign * egBonus;
         }
       }
 
-      for (const square of rooks[color]) {
-        const file = square & 7;
-        if (pawnFiles[color][file] === 0) score += sign * 11;
-        if (pawnFiles[enemy][file] === 0) score += sign * 11;
+      for (const bishopSquare of bishops[color]) {
+        const complex = ((bishopSquare & 7) + (bishopSquare >> 3)) & 1;
+        const sameColorPawns = pawns[color].reduce((count, pawnSquare) =>
+          count + ((((pawnSquare & 7) + (pawnSquare >> 3)) & 1) === complex ? 1 : 0), 0);
+        middleGame -= sign * Math.min(12, sameColorPawns * 2);
+        if ((bishopSquare >> 3) > 0 && (bishopSquare >> 3) < 7 && pawnSupportsSquare(board, bishopSquare, color) && !enemyPawnCanChallenge(board, bishopSquare, enemy)) {
+          middleGame += sign * 10;
+          endGame += sign * 7;
+        }
+      }
+
+      for (const rookSquare of rooks[color]) {
+        const file = rookSquare & 7;
+        const ownPawns = pawnFiles[color][file];
+        const enemyPawns = pawnFiles[enemy][file];
+        if (ownPawns === 0 && enemyPawns === 0) {
+          middleGame += sign * 18;
+          endGame += sign * 22;
+        } else if (ownPawns === 0) {
+          middleGame += sign * 10;
+          endGame += sign * 14;
+        }
+        const relativeRank = color === 'w' ? (rookSquare >> 3) : 7 - (rookSquare >> 3);
+        if (relativeRank === 6) {
+          middleGame += sign * 18;
+          endGame += sign * 22;
+        }
+      }
+
+      if (rooks[color].length >= 2 && alignedAndClear(board, rooks[color][0], rooks[color][1])) {
+        middleGame += sign * 12;
+        endGame += sign * 15;
       }
 
       const kingSquare = kings[color];
-      if (kingSquare >= 0 && !endgame) {
-        const file = kingSquare & 7;
-        const rank = kingSquare >> 3;
-        const forwardRank = rank + (color === 'w' ? 1 : -1);
-        let shield = 0;
-        if (forwardRank >= 0 && forwardRank < 8) {
-          for (let df = -1; df <= 1; df++) {
-            const pawnFile = file + df;
-            if (pawnFile >= 0 && pawnFile < 8 && state.board[forwardRank * 8 + pawnFile] === (color === 'w' ? 'P' : 'p')) shield++;
+      if (kingSquare >= 0 && phase > 0) {
+        const kingFile = kingSquare & 7;
+        const kingRank = kingSquare >> 3;
+        let pressure = 0;
+        for (let df = -1; df <= 1; df++) {
+          for (let dr = -1; dr <= 1; dr++) {
+            const targetFile = kingFile + df, targetRank = kingRank + dr;
+            if (!inside(targetFile, targetRank)) continue;
+            const hits = attacks[enemy][targetRank * 8 + targetFile];
+            pressure += Math.min(3, hits) * (df === 0 && dr === 0 ? 1.5 : 1);
           }
         }
-        score += sign * (shield * 5);
+        middleGame -= sign * Math.round(pressure * 4 * (phase / MAX_PHASE));
+
+        const forwardRank = kingRank + (color === 'w' ? 1 : -1);
+        if (forwardRank >= 0 && forwardRank < 8) {
+          for (let df = -1; df <= 1; df++) {
+            const pawnFile = kingFile + df;
+            if (pawnFile < 0 || pawnFile > 7) continue;
+            const pawn = color === 'w' ? 'P' : 'p';
+            if (board[forwardRank * 8 + pawnFile] === pawn) middleGame += sign * 8;
+            else if (pawnFiles[color][pawnFile] === 0) middleGame -= sign * 4;
+          }
+        }
+      }
+
+      const mobilityWeightsMG = { n: 3, b: 3, r: 2, q: 1 };
+      const mobilityWeightsEG = { n: 3, b: 3, r: 2, q: 1 };
+      for (const type of ['n', 'b', 'r', 'q']) {
+        middleGame += sign * mobility[color][type] * mobilityWeightsMG[type];
+        endGame += sign * mobility[color][type] * mobilityWeightsEG[type];
       }
     }
-    return score;
+
+    for (const square of [27, 28, 35, 36]) {
+      middleGame += Math.min(2, attacks.w[square]) * 2 - Math.min(2, attacks.b[square]) * 2;
+    }
+
+    return Math.round((middleGame * phase + endGame * (MAX_PHASE - phase)) / MAX_PHASE);
   }
 
   function evaluate(state) {
     const whiteScore = evaluateWhite(state);
-    return state.side === 'w' ? whiteScore : -whiteScore;
+    return (state.side === 'w' ? whiteScore : -whiteScore) + 8;
   }
 
   function isCapture(state, move) {
@@ -429,16 +620,125 @@
   function historyKey(state, move) {
     return state.side + ':' + move.from + ':' + move.to;
   }
+
+  function leastValuableAttacker(board, target, color) {
+    const file = target & 7;
+    const rank = target >> 3;
+    const pawnRank = rank + (color === 'w' ? -1 : 1);
+    const pawn = color === 'w' ? 'P' : 'p';
+    if (pawnRank >= 0 && pawnRank < 8) {
+      for (const df of [-1, 1]) {
+        const pawnFile = file + df;
+        if (pawnFile >= 0 && pawnFile < 8) {
+          const square = pawnRank * 8 + pawnFile;
+          if (board[square] === pawn) return { square, piece: pawn };
+        }
+      }
+    }
+
+    let best = null;
+    const knight = color === 'w' ? 'N' : 'n';
+    for (const [df, dr] of KNIGHT_STEPS) {
+      const attackerFile = file + df, attackerRank = rank + dr;
+      if (inside(attackerFile, attackerRank)) {
+        const square = attackerRank * 8 + attackerFile;
+        if (board[square] === knight) best = { square, piece: knight, value: VALUES.n };
+      }
+    }
+
+    const king = color === 'w' ? 'K' : 'k';
+    for (const [df, dr] of KING_STEPS) {
+      const attackerFile = file + df, attackerRank = rank + dr;
+      if (inside(attackerFile, attackerRank)) {
+        const square = attackerRank * 8 + attackerFile;
+        if (board[square] === king && !best) best = { square, piece: king, value: 20_000 };
+      }
+    }
+
+    for (const [df, dr] of QUEEN_DIRS) {
+      let attackerFile = file + df, attackerRank = rank + dr;
+      while (inside(attackerFile, attackerRank)) {
+        const square = attackerRank * 8 + attackerFile;
+        const piece = board[square];
+        if (piece) {
+          if (pieceColor(piece) === color) {
+            const type = piece.toLowerCase();
+            const diagonal = df !== 0 && dr !== 0;
+            if (type === 'q' || (diagonal && type === 'b') || (!diagonal && type === 'r')) {
+              const value = VALUES[type] || 0;
+              if (!best || value < best.value) best = { square, piece, value };
+            }
+          }
+          break;
+        }
+        attackerFile += df;
+        attackerRank += dr;
+      }
+    }
+    return best && { square: best.square, piece: best.piece };
+  }
+
+  function exchangePieceValue(piece) {
+    return piece && piece.toLowerCase() === 'k' ? 20_000 : piece ? VALUES[piece.toLowerCase()] || 0 : 0;
+  }
+
+  /* Fast static exchange estimate for capture ordering; pinned attackers are intentionally ignored. */
+  function staticExchangeEval(state, move) {
+    const moving = state.board[move.from];
+    if (!moving) return 0;
+    const color = pieceColor(moving);
+    const target = state.board[move.to] || (move.enPassant ? (color === 'w' ? 'p' : 'P') : null);
+    if (!target && !move.promotion) return 0;
+
+    const board = state.board.slice();
+    let promotionBonus = 0;
+    let occupant = moving;
+    if (move.promotion) {
+      const promotedType = move.promotion.toLowerCase();
+      promotionBonus = (VALUES[promotedType] || 0) - (VALUES.p || 0);
+      occupant = color === 'w' ? move.promotion.toUpperCase() : move.promotion.toLowerCase();
+    }
+    const gains = [(target ? VALUES[target.toLowerCase()] || 0 : 0) + promotionBonus];
+    board[move.from] = null;
+    if (move.enPassant) board[move.to + (color === 'w' ? -8 : 8)] = null;
+    board[move.to] = occupant;
+
+    let side = other(color);
+    let depth = 0;
+    while (depth < 30) {
+      const attacker = leastValuableAttacker(board, move.to, side);
+      if (!attacker) break;
+      depth++;
+      gains[depth] = exchangePieceValue(occupant) - gains[depth - 1];
+      board[attacker.square] = null;
+      occupant = attacker.piece;
+      const rank = move.to >> 3;
+      if (occupant.toLowerCase() === 'p' && ((side === 'w' && rank === 7) || (side === 'b' && rank === 0))) {
+        const promoted = side === 'w' ? 'Q' : 'q';
+        gains[depth] += VALUES.q - VALUES.p;
+        occupant = promoted;
+      }
+      board[move.to] = occupant;
+      side = other(side);
+    }
+
+    while (depth > 0) {
+      gains[depth - 1] = -Math.max(-gains[depth - 1], gains[depth]);
+      depth--;
+    }
+    return gains[0];
+  }
+
   function moveOrderValue(state, move, preferredKey, ctx, ply) {
     const key = moveKey(move);
     if (key === preferredKey) return 1_000_000;
     let score = 0;
-    const moving = state.board[move.from];
     const target = state.board[move.to];
     const capture = Boolean(target || move.enPassant);
     if (capture) {
       const victim = target || (state.side === 'w' ? 'p' : 'P');
-      score += 12_000 + (VALUES[victim.toLowerCase()] || 0) * 10 - (VALUES[moving.toLowerCase()] || 0);
+      const exchange = staticExchangeEval(state, move);
+      score += 12_000 + exchange * 14 + Math.min(500, (VALUES[victim.toLowerCase()] || 0));
     }
     if (move.promotion) score += 9_000 + (VALUES[move.promotion.toLowerCase()] || 0);
     if (move.castle) score += 180;
@@ -483,8 +783,26 @@
   }
 
   const NODE_LIMIT = {};
+  function withPosition(ctx, state, search) {
+    if (!ctx.repetitionCounts || state.noRepetition) return search();
+    const key = positionKey(state);
+    const previous = ctx.repetitionCounts.get(key) || 0;
+    ctx.repetitionCounts.set(key, previous + 1);
+    try {
+      return search();
+    } finally {
+      if (previous) ctx.repetitionCounts.set(key, previous);
+      else ctx.repetitionCounts.delete(key);
+    }
+  }
+
   function quiescence(state, alpha, beta, ply, qdepth, ctx) {
     visitNode(ctx);
+    const repetitionKey = positionKey(state);
+    if (!state.noRepetition && ctx.repetitionCounts && ctx.repetitionCounts.get(repetitionKey) >= 3) {
+      ctx.repetitionHits++;
+      return 0;
+    }
     if (state.halfmove >= 100 || insufficientMaterial(state)) return 0;
     const checked = isInCheck(state, state.side);
     let candidates;
@@ -509,13 +827,29 @@
       if (standPat >= beta) return standPat;
       if (standPat > alpha) alpha = standPat;
       if (qdepth >= MAX_QUIESCENCE_DEPTH) return getLegalMoves(state).length ? alpha : 0;
-      candidates = getLegalMoves(state, true);
-      if (candidates.length === 0) return getLegalMoves(state).length ? alpha : 0;
+      if (qdepth === 0) {
+        const legal = getLegalMoves(state);
+        candidates = legal.filter(move => isCapture(state, move) || move.promotion);
+        let checkingMoves = 0;
+        for (const move of legal) {
+          if (isCapture(state, move) || move.promotion || checkingMoves >= 4) continue;
+          const next = makeMove(state, move);
+          if (isInCheck(next, next.side)) {
+            candidates.push(move);
+            checkingMoves++;
+          }
+        }
+        if (candidates.length === 0) return legal.length ? alpha : 0;
+      } else {
+        candidates = getLegalMoves(state, true);
+        if (candidates.length === 0) return getLegalMoves(state).length ? alpha : 0;
+      }
     }
 
     orderMoves(state, candidates, null, ctx, ply);
     for (const move of candidates) {
-      const score = -quiescence(makeMove(state, move), -beta, -alpha, ply + 1, qdepth + 1, ctx);
+      const next = makeMove(state, move);
+      const score = withPosition(ctx, next, () => -quiescence(next, -beta, -alpha, ply + 1, qdepth + 1, ctx));
       if (score >= beta) return score;
       if (score > alpha) alpha = score;
     }
@@ -524,7 +858,17 @@
 
   function negamax(state, depth, alpha, beta, ply, ctx, allowNullMove) {
     visitNode(ctx);
-    if (state.halfmove >= 100 || insufficientMaterial(state)) return 0;
+    const repetitionHitsAtStart = ctx.repetitionHits;
+    const repetitionKey = positionKey(state);
+    if (!state.noRepetition && ctx.repetitionCounts && ctx.repetitionCounts.get(repetitionKey) >= 3) {
+      ctx.repetitionHits++;
+      return 0;
+    }
+    if (state.halfmove >= 100) {
+      if (isInCheck(state, state.side) && getLegalMoves(state).length === 0) return -MATE + ply;
+      return 0;
+    }
+    if (insufficientMaterial(state)) return 0;
 
     const key = stateKey(state);
     const originalAlpha = alpha;
@@ -567,20 +911,20 @@
       const next = makeMove(state, move);
       const quiet = !isCapture(state, move) && !move.promotion;
       const childDepth = searchDepth - 1;
-      let score;
-
-      if (moveIndex === 0) {
-        score = -negamax(next, childDepth, -beta, -alpha, ply + 1, ctx);
-      } else {
+      const score = withPosition(ctx, next, () => {
+        if (moveIndex === 0) {
+          return -negamax(next, childDepth, -beta, -alpha, ply + 1, ctx);
+        }
         const reduction = searchDepth >= 3 && moveIndex >= 4 && quiet && !checked ? 1 : 0;
-        score = -negamax(next, Math.max(0, childDepth - reduction), -alpha - 1, -alpha, ply + 1, ctx);
-        if (score > alpha && reduction) {
-          score = -negamax(next, childDepth, -alpha - 1, -alpha, ply + 1, ctx);
+        let candidateScore = -negamax(next, Math.max(0, childDepth - reduction), -alpha - 1, -alpha, ply + 1, ctx);
+        if (candidateScore > alpha && reduction) {
+          candidateScore = -negamax(next, childDepth, -alpha - 1, -alpha, ply + 1, ctx);
         }
-        if (score > alpha && score < beta) {
-          score = -negamax(next, childDepth, -beta, -alpha, ply + 1, ctx);
+        if (candidateScore > alpha && candidateScore < beta) {
+          candidateScore = -negamax(next, childDepth, -beta, -alpha, ply + 1, ctx);
         }
-      }
+        return candidateScore;
+      });
 
       if (score > best) { best = score; bestMove = move; }
       if (score > alpha) alpha = score;
@@ -594,7 +938,9 @@
     let flag = 'exact';
     if (best <= originalAlpha) flag = 'upper';
     else if (best >= originalBeta) flag = 'lower';
-    if (ctx.table.size < 220_000) ctx.table.set(key, { depth, score: scoreToTable(best, ply), flag, bestMove });
+    if (ctx.repetitionHits === repetitionHitsAtStart && ctx.table.size < 220_000) {
+      ctx.table.set(key, { depth, score: scoreToTable(best, ply), flag, bestMove });
+    }
     return best;
   }
 
@@ -602,21 +948,44 @@
     const legal = getLegalMoves(state);
     if (!legal.length) return null;
     const difficulty = Math.max(1, Math.min(5, Number(level) || 1));
-    if (difficulty === 1) return legal[Math.floor(Math.random() * legal.length)];
+    if (difficulty === 1) {
+      const scores = legal.map(move => {
+        const next = makeMove(state, move);
+        const replies = getLegalMoves(next);
+        const score = replies.length === 0
+          ? (isInCheck(next, next.side) ? MATE : 0)
+          : -evaluate(next);
+        return { move, score };
+      });
+      const top = Math.max.apply(null, scores.map(item => item.score));
+      const casualCandidates = scores.filter(item => item.score >= top - 360);
+      return casualCandidates[Math.floor(Math.random() * casualCandidates.length)].move;
+    }
 
     const config = {
-      2: { depth: 1, nodes: 12_000, timeMs: 180, noise: 190 },
-      3: { depth: 2, nodes: 65_000, timeMs: 420, noise: 82 },
-      4: { depth: 5, nodes: 360_000, timeMs: 1_050, noise: 24 },
-      5: { depth: 6, nodes: 1_100_000, timeMs: 1_850, noise: 5 }
+      2: { depth: 2, nodes: 30_000, timeMs: 320, noise: 145 },
+      3: { depth: 3, nodes: 160_000, timeMs: 700, noise: 50 },
+      4: { depth: 5, nodes: 720_000, timeMs: 1_500, noise: 14 },
+      5: { depth: 7, nodes: 1_800_000, timeMs: 2_350, noise: 2 }
     }[difficulty];
+    const repetitionCounts = new Map();
+    if (state.positionCounts && typeof state.positionCounts === 'object') {
+      for (const [key, value] of Object.entries(state.positionCounts)) {
+        const count = Math.max(0, Math.min(3, Math.floor(Number(value) || 0)));
+        if (count) repetitionCounts.set(key, count);
+      }
+    }
+    const rootPositionKey = positionKey(state);
+    if (!repetitionCounts.has(rootPositionKey)) repetitionCounts.set(rootPositionKey, 1);
     const ctx = {
       nodes: 0,
       maxNodes: config.nodes,
       deadline: Date.now() + config.timeMs,
+      repetitionHits: 0,
       table: new Map(),
       killers: [],
-      history: Object.create(null)
+      history: Object.create(null),
+      repetitionCounts
     };
     let bestCompleted = legal[0];
     let principalMove = legal[0];
@@ -638,16 +1007,15 @@
           for (let index = 0; index < ordered.length; index++) {
             const move = ordered[index];
             const next = makeMove(state, move);
-            let score;
-            if (index === 0) {
-              score = -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
-            } else {
-              score = -negamax(next, depth - 1, -alpha - 1, -alpha, 1, ctx);
+            const score = withPosition(ctx, next, () => {
+              if (index === 0) return -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
+              let candidateScore = -negamax(next, depth - 1, -alpha - 1, -alpha, 1, ctx);
               const refineMargin = Math.max(12, config.noise * 1.5);
-              if (score >= alpha - refineMargin && score < rootBeta) {
-                score = -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
+              if (candidateScore >= alpha - refineMargin && candidateScore < rootBeta) {
+                candidateScore = -negamax(next, depth - 1, -rootBeta, -alpha, 1, ctx);
               }
-            }
+              return candidateScore;
+            });
             attemptScores.push({ move, score });
             if (score > alpha) alpha = score;
             if (alpha >= rootBeta) { rootCutoff = true; break; }
@@ -703,7 +1071,8 @@
     pieceColor,
     chooseMove,
     findKing,
-    evaluate
+    evaluate,
+    staticExchangeEval
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

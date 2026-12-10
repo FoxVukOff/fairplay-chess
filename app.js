@@ -4,7 +4,7 @@
   const Core = window.ChessCore;
   const Stats = window.ChessStats;
   const BOT_PROFILES = [
-    { level: 1, name: 'Пешка', style: 'Начинающий', note: 'Тренировочный режим, случайные ходы', rating: 400, piece: 'P' },
+    { level: 1, name: 'Пешка', style: 'Начинающий', note: 'Оценивает один ход, сохраняя лёгкую случайность', rating: 400, piece: 'P' },
     { level: 2, name: 'Конь', style: 'Любитель', note: 'Считает простую тактику', rating: 800, piece: 'N' },
     { level: 3, name: 'Слон', style: 'Стратег', note: 'Видит короткие комбинации', rating: 1400, piece: 'B' },
     { level: 4, name: 'Ладья', style: 'Эксперт', note: 'Глубже считает и защищается', rating: 1900, piece: 'R' },
@@ -57,7 +57,6 @@
   let gameStartedAt = null;
   let savedResultId = null;
   let resetFocusTarget = null;
-  let botFocusTimer = null;
 
   function readPreferences() {
     try {
@@ -144,12 +143,7 @@
   }
 
   function russianPlural(count, one, few, many) {
-    const absolute = Math.abs(Number(count)) % 100;
-    const lastDigit = absolute % 10;
-    if (absolute > 10 && absolute < 20) return many;
-    if (lastDigit === 1) return one;
-    if (lastDigit >= 2 && lastDigit <= 4) return few;
-    return many;
+    return Stats.russianPlural(count, one, few, many);
   }
 
   function opposite(color) { return color === 'w' ? 'b' : 'w'; }
@@ -217,6 +211,10 @@
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botAvatar').textContent = glyph(profile.piece);
+    document.getElementById('currentOpponentGlyph').textContent = glyph(profile.piece);
+    document.getElementById('currentOpponentName').textContent = profile.name;
+    document.getElementById('currentOpponentLevel').textContent = `БОТ · ${profile.style.toUpperCase()}`;
+    document.getElementById('currentOpponentRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('userAvatar').textContent = glyph('P');
     document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
     document.querySelectorAll('.bot-choice').forEach(button => {
@@ -319,6 +317,10 @@
     document.getElementById('botRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('botName').textContent = profile.name;
     document.getElementById('botSubtitle').textContent = `БОТ · ${profile.style.toUpperCase()}`;
+    document.getElementById('currentOpponentGlyph').textContent = glyph(profile.piece);
+    document.getElementById('currentOpponentName').textContent = profile.name;
+    document.getElementById('currentOpponentLevel').textContent = `БОТ · ${profile.style.toUpperCase()}`;
+    document.getElementById('currentOpponentRating').textContent = `≈ ${profile.rating}`;
     document.getElementById('userSideLabel').textContent = `${colorUpper(userColor)} · БЕЗ АККАУНТА`;
   }
 
@@ -468,7 +470,10 @@
       const result = summary.levels[profile.level];
       const rate = result.total ? Math.round((result.wins / result.total) * 100) : 0;
       const gamesLabel = russianPlural(result.total, 'партия', 'партии', 'партий');
-      const description = `${profile.name}, уровень ${profile.level}: ${result.total} ${gamesLabel}; ${result.wins} побед, ${result.draws} ничьих, ${result.losses} поражений.`;
+      const winsLabel = russianPlural(result.wins, 'победа', 'победы', 'побед');
+      const drawsLabel = russianPlural(result.draws, 'ничья', 'ничьи', 'ничьих');
+      const lossesLabel = russianPlural(result.losses, 'поражение', 'поражения', 'поражений');
+      const description = `${profile.name}, уровень ${profile.level}: ${result.total} ${gamesLabel}; ${result.wins} ${winsLabel}, ${result.draws} ${drawsLabel}, ${result.losses} ${lossesLabel}.`;
       return `<article class="level-stat-row">
         <div class="level-stat-heading">
           <span class="bot-avatar-mini" aria-hidden="true">${glyph(profile.piece)}</span>
@@ -476,7 +481,7 @@
           <span class="level-stat-total">${result.total} ${gamesLabel}</span>
         </div>
         <div class="level-stat-progress" role="progressbar" aria-label="${description}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${rate}"><span style="width:${rate}%"></span></div>
-        <div class="level-stat-detail"><span>${result.wins} побед</span><span>${result.draws} ничьих · ${result.losses} поражений</span></div>
+        <div class="level-stat-detail"><span>${result.wins} ${winsLabel}</span><span>${result.draws} ${drawsLabel} · ${result.losses} ${lossesLabel}</span></div>
       </article>`;
     }).join('');
   }
@@ -1118,7 +1123,7 @@
   }
 
   function navigateTo(section) {
-    const pageBySection = { play: 'playView', bots: 'playView', fairplay: 'fairplayView', stats: 'statsView' };
+    const pageBySection = { play: 'playView', bots: 'botsView', fairplay: 'fairplayView', stats: 'statsView' };
     const labelBySection = { play: 'Игра против бота', bots: 'Соперники', fairplay: 'Fair Play', stats: 'Статистика' };
     const pageId = pageBySection[section];
     if (!pageId) return;
@@ -1133,23 +1138,9 @@
     document.getElementById('breadcrumbCurrent').textContent = labelBySection[section];
 
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (section === 'bots') {
-      const setupCard = document.getElementById('setupCard');
-      setupCard.classList.remove('nav-target-highlight');
-      if (botFocusTimer) clearTimeout(botFocusTimer);
-      setupCard.classList.add('nav-target-highlight');
-      setupCard.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
-      setupCard.focus({ preventScroll: true });
-      botFocusTimer = setTimeout(() => {
-        setupCard.classList.remove('nav-target-highlight');
-        botFocusTimer = null;
-      }, 1500);
-      return;
-    }
-
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     if (section === 'stats') renderStats();
-    const focusId = section === 'play' ? 'playTitle' : section === 'fairplay' ? 'fairplayTitle' : 'statsTitle';
+    const focusId = { play: 'playTitle', bots: 'botsTitle', fairplay: 'fairplayTitle', stats: 'statsTitle' }[section];
     document.getElementById(focusId).focus({ preventScroll: true });
   }
 

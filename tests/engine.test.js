@@ -69,6 +69,34 @@ assert.equal(Chess.squareName(matingMove.to), 'g7', 'bot finds mate in one');
 const afterMate = Chess.makeMove(mateInOne, matingMove);
 assert.equal(Chess.isInCheck(afterMate, 'b'), true, 'mating move gives check');
 assert.equal(Chess.getLegalMoves(afterMate).length, 0, 'mating move leaves no legal reply');
+const easyMateMove = Chess.chooseMove(mateInOne, 1);
+assert.equal(Chess.getLegalMoves(Chess.makeMove(mateInOne, easyMateMove)).length, 0, 'even the easy bot takes mate in one');
+const mateAtFiftyMove = Object.assign({}, mateInOne, { board: mateInOne.board.slice(), halfmove: 99 });
+const fiftyRuleMate = Chess.chooseMove(mateAtFiftyMove, 2);
+assert.equal(Chess.getLegalMoves(Chess.makeMove(mateAtFiftyMove, fiftyRuleMate)).length, 0,
+  'checkmate still takes priority over the fifty-move draw');
+
+const exchangePosition = { board: Array(64).fill(null), side: 'w', castling: 0, ep: -1, halfmove: 0, fullmove: 1 };
+exchangePosition.board[square('d1')] = 'R';
+exchangePosition.board[square('d5')] = 'q';
+exchangePosition.board[square('e6')] = 'p';
+assert.equal(Chess.staticExchangeEval(exchangePosition, { from: square('d1'), to: square('d5') }), 400,
+  'exchange evaluator counts a queen-for-rook capture on a defended square');
+exchangePosition.board[square('d5')] = 'p';
+assert.equal(Chess.staticExchangeEval(exchangePosition, { from: square('d1'), to: square('d5') }), -400,
+  'exchange evaluator flags a rook taking a defended pawn as losing material');
+
+let repetition = Chess.createGame();
+for (let cycle = 0; cycle < 2; cycle++) {
+  for (const [from, to] of [['g1', 'f3'], ['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8']]) {
+    const previous = repetition;
+    repetition = play(previous, from, to);
+    repetition.positionCounts = Object.assign({}, previous.positionCounts || {});
+    const key = Chess.positionKey(repetition);
+    repetition.positionCounts[key] = (repetition.positionCounts[key] || 0) + 1;
+  }
+}
+assert.equal(repetition.positionCounts[Chess.positionKey(repetition)], 3, 'position history records a threefold repetition');
 
 for (let level = 1; level <= 5; level++) {
   const move = Chess.chooseMove(initial, level);

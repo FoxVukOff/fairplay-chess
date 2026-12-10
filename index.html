@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f6f2">
   <meta name="description" content="FairPlay Chess создан вокруг идеи честной игры: античит в разработке, пока доступны шахматы против ботов.">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="alternate icon" href="./favicon.ico" sizes="any">
   <link rel="canonical" href="https://fairplay-chess.vercel.app/">
   <meta property="og:title" content="FairPlay Chess — играй честно">
   <meta property="og:description" content="Шахматы против ботов. Fair Play-античит — главная цель проекта и сейчас в разработке.">
@@ -127,7 +129,7 @@
           <div class="hero-copy">
             <div class="hero-eyebrow"><span class="eyebrow-dot"></span> БОТ-АРЕНА · ШАХМАТЫ ПРОТИВ ИИ</div>
             <h1 id="playTitle" tabindex="-1">Партия <span>против ИИ.</span></h1>
-            <p>Выбери один из пяти уровней сложности, свою сторону и контроль времени.</p>
+            <p>Доска и ход партии — здесь. Соперника, сторону и время выбери отдельно в разделе «Соперники».</p>
           </div>
           <div class="hero-status" role="note" aria-label="Fair Play-античит в разработке">
             <div class="hero-status-icon" aria-hidden="true">
@@ -189,9 +191,52 @@
           </div>
 
           <aside class="right-column">
-            <section class="panel-card setup-card" id="setupCard" tabindex="-1" aria-labelledby="botSetupTitle">
+            <section class="panel-card bot-shortcut-card" aria-labelledby="currentOpponentTitle">
+              <div class="panel-kicker">НАСТРОЙКИ ПАРТИИ</div>
+              <h2 id="currentOpponentTitle">Текущий соперник</h2>
+              <div class="bot-shortcut-player">
+                <span class="bot-avatar-mini" id="currentOpponentGlyph" aria-hidden="true">♝</span>
+                <span class="bot-shortcut-copy"><strong id="currentOpponentName">Слон</strong><small id="currentOpponentLevel">БОТ · СТРАТЕГ</small></span>
+                <span class="rating-pill" id="currentOpponentRating">≈ 1400</span>
+              </div>
+              <p>Выбери другого бота, сторону и контроль времени в отдельном разделе.</p>
+              <button class="secondary-button" type="button" data-nav="bots">Выбрать соперника <span aria-hidden="true">↗</span></button>
+            </section>
+
+            <section class="panel-card history-card">
+              <div class="history-heading">
+                <div><span class="panel-kicker">02 / ПАРТИЯ</span><h2>Ходы</h2></div>
+                <span class="move-counter" id="moveCount">0</span>
+              </div>
+              <div class="history-columns"><span>№</span><span>БЕЛЫЕ</span><span>ЧЁРНЫЕ</span></div>
+              <div class="history-list" id="moveHistory" aria-live="polite">
+                <div class="empty-history" id="emptyHistory"><span class="empty-history-icon">♘</span><span>Первые ходы появятся здесь</span></div>
+              </div>
+            </section>
+
+            <section class="panel-card fairplay-card" role="note">
+              <div class="fairplay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
+              <div class="fairplay-card-copy"><span class="panel-kicker">03 / СМЫСЛ ПРОЕКТА</span><h3>Fair Play — причина, по которой мы здесь</h3><p>Проект создан вокруг честной игры. Главный античит в разработке; пока доступны только партии против ИИ.</p></div>
+              <span class="fairplay-card-tag">РАЗРАБ.</span>
+            </section>
+          </aside>
+        </section>
+        </section>
+
+        <section class="page-view bots-view" id="botsView" aria-labelledby="botsTitle" hidden>
+          <div class="subpage-hero">
+            <div class="subpage-copy">
+              <div class="hero-eyebrow"><span class="eyebrow-dot"></span> СОПЕРНИКИ · ПЯТЬ УРОВНЕЙ СИЛЫ</div>
+              <h1 id="botsTitle" tabindex="-1">Выбери <span>соперника.</span></h1>
+              <p>Настрой бота, цвет фигур и время партии. Здесь — выбор и настройка; доска остаётся в разделе «Играть».</p>
+            </div>
+            <button class="secondary-button" type="button" data-nav="play">К доске <span aria-hidden="true">↗</span></button>
+          </div>
+
+          <div class="bots-page-layout">
+            <section class="panel-card setup-card" id="setupCard" aria-labelledby="botSetupTitle">
               <div class="panel-heading">
-                <div><span class="panel-kicker">01 / СОПЕРНИК</span><h2 id="botSetupTitle" tabindex="-1">Выбери уровень</h2></div>
+                <div><span class="panel-kicker">01 / СОПЕРНИК</span><h2 id="botSetupTitle">Выбери уровень</h2></div>
                 <span class="bot-label"><span>✦</span> БОТЫ</span>
               </div>
               <div class="bot-list" id="botList" aria-label="Уровень сложности бота"></div>
@@ -223,24 +268,20 @@
               <div class="local-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Без регистрации. Партия остаётся у тебя.</span></div>
             </section>
 
-            <section class="panel-card history-card">
-              <div class="history-heading">
-                <div><span class="panel-kicker">02 / ПАРТИЯ</span><h2>Ходы</h2></div>
-                <span class="move-counter" id="moveCount">0</span>
-              </div>
-              <div class="history-columns"><span>№</span><span>БЕЛЫЕ</span><span>ЧЁРНЫЕ</span></div>
-              <div class="history-list" id="moveHistory" aria-live="polite">
-                <div class="empty-history" id="emptyHistory"><span class="empty-history-icon">♘</span><span>Первые ходы появятся здесь</span></div>
-              </div>
-            </section>
-
-            <section class="panel-card fairplay-card" role="note">
-              <div class="fairplay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
-              <div class="fairplay-card-copy"><span class="panel-kicker">03 / СМЫСЛ ПРОЕКТА</span><h3>Fair Play — причина, по которой мы здесь</h3><p>Проект создан вокруг честной игры. Главный античит в разработке; пока доступны только партии против ИИ.</p></div>
-              <span class="fairplay-card-tag">РАЗРАБ.</span>
-            </section>
-          </aside>
-        </section>
+            <aside class="bots-guidance" aria-label="Подсказки по выбору соперника">
+              <section class="panel-card bot-guide-card">
+                <span class="panel-kicker">КАКОЙ УРОВЕНЬ ВЫБРАТЬ</span>
+                <h2>От разминки к вызову</h2>
+                <div class="bot-guide-row"><span>01–02</span><p>Спокойный темп, чтобы привыкнуть к фигурам и тактике.</p></div>
+                <div class="bot-guide-row"><span>03–04</span><p>Больше расчёта и защиты — пригодятся план и внимательность.</p></div>
+                <div class="bot-guide-row"><span>05</span><p>Самый глубокий поиск движка; ответ может занять чуть больше времени.</p></div>
+              </section>
+              <section class="panel-card bot-guide-note">
+                <span class="guide-note-icon" aria-hidden="true">♙</span>
+                <div><strong>Настройки применяются сразу</strong><p>Выбор соперника, цвета или времени начинает новую партию. Перейди на доску, чтобы сделать первый ход.</p></div>
+              </section>
+            </aside>
+          </div>
         </section>
 
         <section class="page-view stats-view" id="statsView" aria-labelledby="statsTitle" hidden>

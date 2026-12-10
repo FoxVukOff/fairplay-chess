@@ -78,6 +78,15 @@ function memoryStorage(initial) {
   assert.equal(limited[0].id, 'id-2');
 })();
 
+(function testRussianPluralForms() {
+  const form = (count, one, few, many) => Stats.russianPlural(count, one, few, many);
+  assert.equal(form(1, 'поражение', 'поражения', 'поражений'), 'поражение');
+  assert.equal(form(2, 'поражение', 'поражения', 'поражений'), 'поражения');
+  assert.equal(form(5, 'поражение', 'поражения', 'поражений'), 'поражений');
+  assert.equal(form(11, 'поражение', 'поражения', 'поражений'), 'поражений');
+  assert.equal(form(21, 'поражение', 'поражения', 'поражений'), 'поражение');
+})();
+
 (function testUnavailableStorageIsReportedByTheAdapter() {
   assert.throws(() => Stats.load(null), TypeError);
   assert.throws(() => Stats.save(null, []), TypeError);
