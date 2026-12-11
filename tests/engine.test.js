@@ -98,6 +98,26 @@ for (let cycle = 0; cycle < 2; cycle++) {
 }
 assert.equal(repetition.positionCounts[Chess.positionKey(repetition)], 3, 'position history records a threefold repetition');
 
+const reviewMove = Chess.getLegalMoves(initial).find(move => Chess.squareName(move.from) === 'e2' && Chess.squareName(move.to) === 'e4');
+const moveReview = Chess.analyzeMove(initial, reviewMove, { depth: 1, maxNodes: 120_000, timeMs: 800 });
+assert.equal(moveReview.ok, true, 'local move review accepts a legal move');
+assert.equal(moveReview.legalMoveCount, 20, 'local review counts legal alternatives');
+assert.ok(moveReview.comparedMoveCount > 0, 'local review searches alternatives');
+assert.ok(moveReview.complete, 'the bounded shallow opening review finishes its full comparison');
+assert.ok(moveReview.lossCp >= 0, 'review reports a non-negative evaluation gap');
+assert.ok(moveReview.leadingMoves.length > 0, 'review includes leading candidate moves');
+assert.equal(Chess.analyzeMove(initial, { from: 0, to: 63 }, { depth: 1 }).ok, false,
+  'local move review rejects an illegal move');
+const forcedPosition = { board: Array(64).fill(null), side: 'b', castling: 0, ep: -1, halfmove: 0, fullmove: 1 };
+forcedPosition.board[square('a1')] = 'K';
+forcedPosition.board[square('c1')] = 'k';
+forcedPosition.board[square('b1')] = 'Q';
+const forcedMoves = Chess.getLegalMoves(forcedPosition);
+assert.equal(forcedMoves.length, 1, 'test position has a single legal reply');
+const forcedReview = Chess.analyzeMove(forcedPosition, forcedMoves[0]);
+assert.equal(forcedReview.forced, true, 'review marks a forced reply separately');
+assert.equal(forcedReview.lossCp, 0, 'forced replies have no comparative evaluation gap');
+
 for (let level = 1; level <= 5; level++) {
   const move = Chess.chooseMove(initial, level);
   assert.ok(move, `bot level ${level} returns a move`);
@@ -105,4 +125,4 @@ for (let level = 1; level <= 5; level++) {
     (candidate.promotion || '') === (move.promotion || '')), `bot level ${level} returns a legal move`);
 }
 
-console.log('Chess engine checks passed: perft, castling, en passant, promotions, mate-in-one, and bot levels 1–5.');
+console.log('Chess engine checks passed: perft, special moves, mate-in-one, bot levels 1–5, and bounded local move review.');

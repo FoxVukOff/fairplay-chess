@@ -333,7 +333,7 @@
               <div>
                 <span class="dev-lab-kicker"><i></i> ALPHA DEV MODE · ЭКСПЕРИМЕНТ</span>
                 <h2 id="devLabTitle">Fair Play Lab</h2>
-                <p>Первый прототип проверяет, совпадает ли текущая позиция с журналом легальных ходов.</p>
+                <p>Локальная сверка журнала, автоматический учебный разбор ходов и нейтральные отметки видимости — без серверных обещаний.</p>
               </div>
               <button class="dev-mode-badge" id="exitDevMode" type="button" title="Выключить Alpha Dev Mode">ВЫКЛЮЧИТЬ DEV MODE</button>
             </div>
@@ -349,6 +349,32 @@
               <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Автосверка ожидает Dev Mode</strong>
             </div>
             <p class="dev-audit-summary" id="fairplayAuditSummary">В Dev Mode журнал будет сверяться сам после каждого хода.</p>
+
+            <section class="fairplay-review-panel" aria-labelledby="fairplayReviewTitle">
+              <div class="fairplay-review-heading">
+                <div>
+                  <span class="panel-kicker">АВТОМАТИЧЕСКИЙ ОБЗОР · ТВОИ ХОДЫ</span>
+                  <strong id="fairplayReviewTitle">Учебный разбор решений</strong>
+                  <p>После хода локальный движок сравнивает легальные варианты в фоновом потоке — без кнопки и без паузы партии.</p>
+                </div>
+                <span class="fairplay-review-status" id="fairplayReviewStatus" data-state="idle" role="status" aria-live="polite">Автообзор ждёт первого твоего хода</span>
+              </div>
+              <div class="fairplay-review-metrics" aria-label="Сводка локального обзора">
+                <article><span>Ответы / твои ходы</span><strong id="fairplayReviewCount">0/0</strong></article>
+                <article><span>Рядом с лидером</span><strong id="fairplayReviewCloseRate">—</strong></article>
+                <article><span>Средний разрыв оценки</span><strong id="fairplayReviewAverageGap">—</strong></article>
+                <article><span>Вынужденных ходов</span><strong id="fairplayReviewForcedCount">0</strong></article>
+              </div>
+              <p class="fairplay-review-caption" id="fairplayReviewCaption">После твоего первого хода локальный движок начнёт сравнивать варианты автоматически, не блокируя партию.</p>
+              <ol class="fairplay-review-log" id="fairplayReviewLog" aria-label="Автоматический разбор ходов игрока">
+                <li class="fairplay-review-empty">Здесь появится автоматический разбор твоих ходов.</li>
+              </ol>
+              <details class="fairplay-review-method">
+                <summary>Как читать этот обзор</summary>
+                <p>Используется собственный неглубокий шахматный движок проекта, а не Stockfish. Разрыв оценки до 20 cp отмечается как один из лучших вариантов, 21–80 cp — близко к лидеру, 81–200 cp — есть альтернатива с более высокой оценкой, свыше 200 cp — заметная разница. Вынужденные и неполностью рассчитанные позиции не входят в среднее; глубина и время ограничены ради быстроты.</p>
+                <p><strong>Это учебная метрика, не Fair Play-оценка.</strong> Она не видит подсказки, процессы, другие устройства или намерения игрока, не выявляет нарушения и не отправляет данные на сервер. Одинаковая точность или близость ходов к движку не доказывает честность либо нечестность.</p>
+              </details>
+            </section>
 
             <div class="visibility-audit-card">
               <div class="visibility-audit-copy">
@@ -370,7 +396,25 @@
               <li class="visibility-audit-empty">Пока журнал пуст.</li>
             </ol>
             <div class="visibility-audit-note"><strong>Важно:</strong> браузер не определяет, идёт ли стрим, и не отличает переключение вкладки от сворачивания окна или некоторых системных событий. Это нейтральная отметка, не доказательство нечестной игры; санкций и остановки партии нет.</div>
-            <div class="dev-lab-disclaimer"><strong>Важно:</strong> это локальный прототип сверки, а не античит. Он не обнаруживает надёжно внешние подсказки и не защищает браузер от вмешательства.</div>
+
+            <section class="fairplay-public-panel" aria-labelledby="fairplayPublicTitle">
+              <div class="fairplay-public-heading">
+                <span class="panel-kicker">ОТКРЫТЫЕ ПРИНЦИПЫ · НЕ ВНУТРЕННИЙ АЛГОРИТМ</span>
+                <strong id="fairplayPublicTitle">Что публично описывает Chess.com</strong>
+              </div>
+              <div class="fairplay-public-grid">
+                <article><strong>Не один показатель</strong><p>Публичное описание говорит о сочетании статистических игровых сигналов и истории; точность одной партии сама по себе не устанавливает нарушение.</p></article>
+                <article><strong>Автоматика и проверка</strong><p>Часть анализа автоматизирована; неоднозначные случаи могут разбирать специалисты. Детали детектирования намеренно не раскрываются.</p></article>
+                <article><strong>Правила зависят от режима</strong><p>Live, Daily, задачи и партии против компьютера имеют разные правила внешней помощи. Эта локальная игра против бота не является онлайн-матчем Chess.com.</p></article>
+              </div>
+              <div class="fairplay-source-links" aria-label="Официальные источники Chess.com">
+                <a href="https://www.chess.com/cheating" target="_blank" rel="noopener noreferrer">Fair Play и честная игра ↗</a>
+                <a href="https://support.chess.com/en/articles/8568369-what-do-i-need-to-know-about-fair-play-on-chess-com" target="_blank" rel="noopener noreferrer">Что важно знать о Fair Play ↗</a>
+                <a href="https://support.chess.com/en/articles/8583921-what-counts-as-cheating-on-chess-com" target="_blank" rel="noopener noreferrer">Что считается нарушением ↗</a>
+              </div>
+            </section>
+
+            <div class="dev-lab-disclaimer"><strong>Граница прототипа:</strong> здесь есть локальная проверка целостности журнала, учебное сравнение ходов собственным движком и нейтральные отметки видимости. Нет сервера, аккаунтов, данных множества партий, проверки устройств или человеческой апелляции. Это не копия и не античит Chess.com; оценки не определяют честность игрока.</div>
           </section>
 
           <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
@@ -461,6 +505,7 @@
 
   <script src="engine.js"></script>
   <script src="stats.js"></script>
+  <script src="fairplay.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

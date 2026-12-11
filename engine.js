@@ -752,7 +752,8 @@
   }
   function visitNode(ctx) {
     ctx.nodes++;
-    if (ctx.nodes > ctx.maxNodes || ((ctx.nodes & 2047) === 0 && Date.now() >= ctx.deadline)) throw NODE_LIMIT;
+    const timeCheckMask = Number.isInteger(ctx.timeCheckMask) ? ctx.timeCheckMask : 2047;
+    if (ctx.nodes > ctx.maxNodes || ((ctx.nodes & timeCheckMask) === 0 && Date.now() >= ctx.deadline)) throw NODE_LIMIT;
   }
   function rememberQuietCutoff(ctx, state, move, ply, depth) {
     const key = moveKey(move);
@@ -944,6 +945,122 @@
     return best;
   }
 
+  function createAnalysisContext(state, maxNodes, timeMs) {
+    const repetitionCounts = new Map();
+    if (state.positionCounts && typeof state.positionCounts === 'object') {
+      for (const [key, value] of Object.entries(state.positionCounts)) {
+        const count = Math.max(0, Math.min(3, Math.floor(Number(value) || 0)));
+        if (count) repetitionCounts.set(key, count);
+      }
+    }
+    const rootPositionKey = positionKey(state);
+    if (!repetitionCounts.has(rootPositionKey)) repetitionCounts.set(rootPositionKey, 1);
+    return {
+      nodes: 0,
+      maxNodes,
+      deadline: Date.now() + timeMs,
+      timeCheckMask: 255,
+      repetitionHits: 0,
+      table: new Map(),
+      killers: [],
+      history: Object.create(null),
+      repetitionCounts
+    };
+  }
+
+  /*
+   * Transparent, bounded post-move review for the local Fair Play Lab.
+   * This compares a played move with legal alternatives using this project's
+   * own search; it is a training aid, not an anti-cheat signal.
+   */
+  function analyzeMove(state, requestedMove, options) {
+    const startedAt = Date.now();
+    if (!requestedMove || typeof requestedMove !== 'object' || !Number.isInteger(requestedMove.from) || !Number.isInteger(requestedMove.to)) {
+      return { ok: false, error: 'invalid-move' };
+    }
+    const legal = getLegalMoves(state);
+    const actualMove = legal.find(candidate => candidate.from === requestedMove.from &&
+      candidate.to === requestedMove.to &&
+      (candidate.promotion || '') === (requestedMove.promotion || '') &&
+      (!requestedMove.castle || (candidate.castle || '') === requestedMove.castle));
+    if (!actualMove) return { ok: false, error: 'illegal-move' };
+
+    if (legal.length === 1) {
+      return {
+        ok: true,
+        forced: true,
+        complete: true,
+        move: actualMove,
+        bestMove: actualMove,
+        legalMoveCount: 1,
+        comparedMoveCount: 1,
+        rank: 1,
+        lossCp: 0,
+        depth: 0,
+        nodes: 0,
+        elapsedMs: Date.now() - startedAt
+      };
+    }
+
+    const settings = options && typeof options === 'object' ? options : {};
+    const depth = Math.max(1, Math.min(4, Math.floor(Number(settings.depth) || 2)));
+    const maxNodes = Math.max(2_000, Math.min(120_000, Math.floor(Number(settings.maxNodes) || 18_000)));
+    const timeMs = Math.max(50, Math.min(800, Math.floor(Number(settings.timeMs) || 180)));
+    const ctx = createAnalysisContext(state, maxNodes, timeMs);
+    const ordered = orderMoves(state, legal.slice(), null, ctx, 0);
+    const actualIndex = ordered.findIndex(candidate => candidate.from === actualMove.from &&
+      candidate.to === actualMove.to && (candidate.promotion || '') === (actualMove.promotion || ''));
+    if (actualIndex > 0) ordered.unshift(ordered.splice(actualIndex, 1)[0]);
+
+    const scores = [];
+    for (const move of ordered) {
+      const next = makeMove(state, move);
+      try {
+        const score = withPosition(ctx, next, () => -negamax(next, depth - 1, -INF, INF, 1, ctx));
+        scores.push({ move, score });
+      } catch (error) {
+        if (error !== NODE_LIMIT) throw error;
+        break;
+      }
+    }
+
+    const actualScore = scores.find(item => item.move.from === actualMove.from &&
+      item.move.to === actualMove.to && (item.move.promotion || '') === (actualMove.promotion || ''));
+    if (!actualScore) {
+      const next = makeMove(state, actualMove);
+      scores.unshift({ move: actualMove, score: -evaluate(next), staticFallback: true });
+    }
+    scores.sort((a, b) => b.score - a.score);
+    const best = scores[0];
+    const played = scores.find(item => item.move.from === actualMove.from &&
+      item.move.to === actualMove.to && (item.move.promotion || '') === (actualMove.promotion || ''));
+    const complete = scores.length >= legal.length && !scores.some(item => item.staticFallback);
+    const rank = complete ? scores.findIndex(item => item.move.from === actualMove.from &&
+      item.move.to === actualMove.to && (item.move.promotion || '') === (actualMove.promotion || '')) + 1 : null;
+
+    return {
+      ok: true,
+      forced: false,
+      complete,
+      move: actualMove,
+      bestMove: best.move,
+      legalMoveCount: legal.length,
+      comparedMoveCount: scores.filter(item => !item.staticFallback).length,
+      rank: rank || null,
+      playedScore: Math.round(played.score),
+      bestScore: Math.round(best.score),
+      lossCp: complete ? Math.max(0, Math.round(best.score - played.score)) : null,
+      depth,
+      nodes: ctx.nodes,
+      elapsedMs: Date.now() - startedAt,
+      leadingMoves: scores.slice(0, 3).map(item => ({
+        move: item.move,
+        score: Math.round(item.score),
+        gapCp: Math.max(0, Math.round(best.score - item.score))
+      }))
+    };
+  }
+
   function chooseMove(state, level) {
     const legal = getLegalMoves(state);
     if (!legal.length) return null;
@@ -1070,6 +1187,7 @@
     squareName,
     pieceColor,
     chooseMove,
+    analyzeMove,
     findKing,
     evaluate,
     staticExchangeEval
