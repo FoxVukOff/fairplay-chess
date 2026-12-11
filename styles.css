@@ -930,6 +930,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .dev-lab-disclaimer { padding: 9px 10px; }
 }
 
+.dev-mode-welcome[hidden] { display: none !important; }
 .dev-mode-welcome {
   display: flex;
   align-items: center;

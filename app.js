@@ -28,6 +28,7 @@
   const faviconSvgElement = document.getElementById('siteFaviconSvg');
   const faviconIcoElement = document.getElementById('siteFaviconIco');
   const fairplayDevPanelElement = document.getElementById('fairplayDevPanel');
+  const devModeWelcomeElement = document.getElementById('devModeWelcome');
   const fairplayAuditStatusElement = document.getElementById('fairplayAuditStatus');
   const fairplayAuditStateLabel = document.getElementById('fairplayAuditStateLabel');
   const fairplayAuditSummary = document.getElementById('fairplayAuditSummary');
@@ -135,6 +136,7 @@
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.setAttribute('content', devModeActive ? '#fff8f2' : '#f5f6f2');
     if (fairplayDevPanelElement) fairplayDevPanelElement.hidden = !devModeActive;
+    if (devModeWelcomeElement) devModeWelcomeElement.hidden = !devModeActive;
     if (visibilityGameFlagElement) visibilityGameFlagElement.hidden = !devModeActive || visibilitySwitchCount === 0;
     if (fairplayStatusTitleElement) {
       fairplayStatusTitleElement.textContent = devModeActive
