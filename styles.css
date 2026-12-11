@@ -1110,3 +1110,50 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .fairplay-review-main { align-items: flex-start; flex-direction: column; gap: 5px; }
   .fairplay-review-badge { white-space: normal; }
 }
+
+/* Make check unmistakable on the king itself and add terminal-result markers. */
+.square.in-check {
+  box-shadow: inset 0 0 0 3px rgba(183, 42, 39, .95), inset 0 0 20px rgba(215, 61, 53, .35);
+}
+.square.in-check::before {
+  opacity: .92;
+  background: radial-gradient(ellipse, rgba(225, 45, 42, .72), rgba(193, 39, 39, .32));
+}
+.square.in-check .piece {
+  color: #d52b2b;
+  -webkit-text-fill-color: #d52b2b;
+  -webkit-text-stroke: 1px #641b1b;
+  text-shadow: 0 0 5px rgba(255, 61, 52, .7), 0 2px 5px rgba(73, 13, 13, .65);
+  filter: drop-shadow(0 0 4px rgba(211, 36, 36, .62));
+}
+.king-result-marker {
+  position: absolute;
+  z-index: 4;
+  top: 3px;
+  right: 3px;
+  width: clamp(17px, 2.4vw, 25px);
+  height: clamp(17px, 2.4vw, 25px);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.85);
+  border-radius: 7px;
+  box-shadow: 0 1px 4px rgba(34, 26, 22, .32);
+  font-family: Arial, sans-serif;
+  font-size: clamp(12px, 1.65vw, 18px);
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+.king-result-marker.is-mate { background: #b92727; color: #fff; }
+.king-result-marker.is-resign { background: #d98a35; color: #fff; }
+.king-result-marker.is-resign svg { width: 13px; height: 13px; overflow: visible; fill: rgba(255,255,255,.22); stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.square.king-mated { box-shadow: inset 0 0 0 2px rgba(183, 42, 39, .98); }
+.square.king-resigned { box-shadow: inset 0 0 0 2px rgba(207, 124, 43, .95); }
+@media (max-width: 460px) {
+  .king-result-marker { top: 2px; right: 2px; border-radius: 5px; }
+  .king-result-marker.is-resign svg { width: 11px; height: 11px; }
+}
+/* Keep the marked king visible above the result backdrop. */
+.board-shell.is-disabled .board { filter: none; }
+.square.king-mated,
+.square.king-resigned { z-index: 6; }

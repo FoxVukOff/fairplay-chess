@@ -145,8 +145,8 @@
     }
     if (fairplayStatusDescriptionElement) {
       fairplayStatusDescriptionElement.textContent = devModeActive
-        ? 'В Dev Mode доступны локальная сверка журнала, нейтральные отметки видимости и учебный обзор ходов собственным ограниченным движком. Серверной проверки, обнаружения внешних подсказок и санкций нет.'
-        : 'В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.';
+        ? 'В Dev Mode доступны локальная сверка журнала, нейтральные отметки видимости/фокуса и учебный обзор ходов собственным движком. Серверной проверки или обнаружения Stockfish/внешних подсказок нет; санкций тоже нет.'
+        : 'В этой версии нет онлайн-сервера и обнаружения внешних движков вроде Stockfish. Приложение не видит другие программы или подсказки, поэтому это не защищённая соревновательная среда.';
     }
     if (fairplayPlayDisclaimerElement) {
       fairplayPlayDisclaimerElement.textContent = devModeActive
@@ -424,6 +424,9 @@
       }
     }
     const lastMove = moveRecords.length ? moveRecords[moveRecords.length - 1] : null;
+    const matedKing = gameOver && gameOver.reason === 'mate' ? Core.findKing(game.board, game.side) : -1;
+    const resigningColor = gameOver && gameOver.reason === 'resign' ? (gameOver.resignedBy || userColor) : null;
+    const resignedKing = resigningColor ? Core.findKing(game.board, resigningColor) : -1;
     const checkedKing = Core.isInCheck(game, game.side) ? Core.findKing(game.board, game.side) : -1;
     const allowUserInput = !gameOver && !thinking && game.side === userColor;
 
@@ -440,6 +443,8 @@
       if (isSelected) classes.push('is-selected');
       if (lastMove && (lastMove.from === square || lastMove.to === square)) classes.push('last-move');
       if (checkedKing === square) classes.push('in-check');
+      if (matedKing === square) classes.push('king-mated');
+      if (resignedKing === square) classes.push('king-resigned');
       if (targets.length) classes.push('legal-target');
       if (targets.length && canCapture) classes.push('capture-target');
       if (isHint) classes.push('hint-square');
@@ -456,7 +461,13 @@
         const arrivalClass = animateLatestMove && lastMove && lastMove.to === square ? ' piece-arrived' : '';
         content += `<span class="piece ${pieceClass}${arrivalClass}" draggable="${draggable ? 'true' : 'false'}" data-from="${square}" aria-hidden="true">${glyph(piece)}</span>`;
       }
-      const label = `${Core.squareName(square)}, ${pieceDescription(piece)}${isSelected ? ', выбрана' : ''}`;
+      if (square === matedKing) {
+        content += '<span class="king-result-marker is-mate" aria-hidden="true">#</span>';
+      } else if (square === resignedKing) {
+        content += '<span class="king-result-marker is-resign" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 2.5v15"/><path d="M5.5 3.5c4-1 6 1.5 10 .5v7c-4 1-6-1.5-10-.5z"/></svg></span>';
+      }
+      const stateLabel = square === matedKing ? ', шах и мат' : square === resignedKing ? ', игрок сдался' : checkedKing === square ? ', шах' : '';
+      const label = `${Core.squareName(square)}, ${pieceDescription(piece)}${isSelected ? ', выбрана' : ''}${stateLabel}`;
       return `<button class="${classes.join(' ')}" type="button" role="gridcell" data-square="${square}" aria-label="${label}" aria-pressed="${isSelected ? 'true' : 'false'}">${content}</button>`;
     }).join('');
     animateLatestMove = false;
@@ -837,11 +848,11 @@
     visibilityAuditStatusElement.dataset.state = visibilitySwitchCount ? 'flagged' : 'clear';
     visibilityAuditFlagElement.hidden = visibilitySwitchCount === 0;
     visibilityAuditFlagLabel.textContent = visibilitySwitchCount
-      ? `Отмечено ${visibilitySwitchCount} ${russianPlural(visibilitySwitchCount, 'скрытие страницы', 'скрытия страницы', 'скрытий страницы')}`
-      : 'Переключений не зафиксировано';
+      ? `Зафиксировано ${visibilitySwitchCount} ${russianPlural(visibilitySwitchCount, 'событие потери видимости/фокуса', 'события потери видимости/фокуса', 'событий потери видимости/фокуса')}`
+      : 'Потерь видимости или фокуса не отмечено';
     visibilityAuditSummaryElement.textContent = visibilitySwitchCount
-      ? `Счётчик за всю партию; в журнале последние ${visibilityAuditLog.length} ${russianPlural(visibilityAuditLog.length, 'событие', 'события', 'событий')}. Отметки не влияют на игру.`
-      : 'Отметки считаются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.';
+      ? `Счётчик за всю партию; в журнале последние ${visibilityAuditLog.length} ${russianPlural(visibilityAuditLog.length, 'событие', 'события', 'событий')}. Это нейтральные браузерные сигналы, они не влияют на игру.`
+      : 'Сигналы visibility/focus записываются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.';
 
     visibilityAuditLogElement.textContent = '';
     if (!visibilityAuditLog.length) {
@@ -856,11 +867,13 @@
       const row = document.createElement('li');
       row.className = 'visibility-audit-entry';
       const label = document.createElement('strong');
-      label.textContent = `#${entry.number} · ${formatVisibilityTime(entry.hiddenAt)}`;
+      const sourceLabel = entry.source === 'window' ? 'окно' : 'страница';
+      label.textContent = `#${entry.number} · ${formatVisibilityTime(entry.hiddenAt)} · ${sourceLabel}`;
       const detail = document.createElement('span');
+      const sourceDescription = entry.source === 'window' ? 'Окно потеряло фокус' : 'Страница стала скрытой';
       detail.textContent = entry.durationMs === null
-        ? 'Страница скрыта; возврат ещё не отмечен.'
-        : `Страница была скрыта ${formatVisibilityDuration(entry.durationMs)}.`;
+        ? `${sourceDescription}; возврат ещё не отмечен.`
+        : `${entry.source === 'window' ? 'Фокус окна отсутствовал' : 'Страница была скрыта'} ${formatVisibilityDuration(entry.durationMs)}.`;
       row.append(label, detail);
       visibilityAuditLogElement.appendChild(row);
     });
@@ -873,22 +886,36 @@
     renderVisibilityAudit();
   }
 
-  function recordPageVisibility() {
-    const isHidden = document.visibilityState === 'hidden' || document.hidden === true;
-    if (isHidden) {
-      if (!devModeActive || !moveRecords.length || gameOver || openVisibilityEntry) return;
-      const entry = { number: ++visibilitySwitchCount, hiddenAt: Date.now(), durationMs: null };
-      visibilityAuditLog.push(entry);
-      if (visibilityAuditLog.length > 50) visibilityAuditLog.shift();
-      openVisibilityEntry = entry;
-      renderVisibilityAudit();
-      return;
-    }
+  function beginVisibilityEntry(source) {
+    if (!devModeActive || !moveRecords.length || gameOver || openVisibilityEntry) return;
+    const entry = { number: ++visibilitySwitchCount, hiddenAt: Date.now(), durationMs: null, source };
+    visibilityAuditLog.push(entry);
+    if (visibilityAuditLog.length > 50) visibilityAuditLog.shift();
+    openVisibilityEntry = entry;
+    renderVisibilityAudit();
+  }
 
+  function finishVisibilityEntry() {
     if (!openVisibilityEntry) return;
     openVisibilityEntry.durationMs = Math.max(0, Date.now() - openVisibilityEntry.hiddenAt);
     openVisibilityEntry = null;
     renderVisibilityAudit();
+  }
+
+  function recordPageVisibility() {
+    const isHidden = document.visibilityState === 'hidden' || document.hidden === true;
+    if (isHidden) beginVisibilityEntry('page');
+    else finishVisibilityEntry();
+  }
+
+  function recordWindowBlur() {
+    const pageIsHidden = document.visibilityState === 'hidden' || document.hidden === true;
+    beginVisibilityEntry(pageIsHidden ? 'page' : 'window');
+  }
+
+  function recordWindowFocus() {
+    const pageIsHidden = document.visibilityState === 'hidden' || document.hidden === true;
+    if (!pageIsHidden) finishVisibilityEntry();
   }
 
   function describeOutcome(outcome) {
@@ -1469,7 +1496,7 @@
 
   function resign() {
     if (gameOver || moveRecords.length === 0) return;
-    gameOver = { over: true, reason: 'resign', winner: botColor };
+    gameOver = { over: true, reason: 'resign', winner: botColor, resignedBy: userColor };
     thinking = false;
     pendingBotRequest = 0;
     recordCompletedGame(gameOver);
@@ -1798,6 +1825,8 @@
       if (move) applyMove(move, 'player');
     });
     document.addEventListener('visibilitychange', recordPageVisibility);
+    window.addEventListener('blur', recordWindowBlur);
+    window.addEventListener('focus', recordWindowFocus);
     document.addEventListener('keydown', event => {
       trackDevModeSequence(event);
       if (event.key === 'Escape') {

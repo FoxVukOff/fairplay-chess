@@ -194,7 +194,7 @@
             <div class="play-disclaimer"><span class="disclaimer-dot" aria-hidden="true"></span><span id="fairplayPlayDisclaimer">Fair Play — в разработке. Пока доступны партии с ИИ.</span></div>
             <div class="visibility-game-flag" id="visibilityGameFlag" role="status" aria-live="polite" hidden>
               <span class="visibility-game-dot" aria-hidden="true"></span>
-              <span>Отметки о скрытии страницы</span>
+              <span>Сигналы видимости / фокуса</span>
               <strong id="visibilityGameCount">0</strong>
             </div>
           </div>
@@ -372,30 +372,30 @@
               <details class="fairplay-review-method">
                 <summary>Как читать этот обзор</summary>
                 <p>Используется собственный неглубокий шахматный движок проекта, а не Stockfish. Разрыв оценки до 20 cp отмечается как один из лучших вариантов, 21–80 cp — близко к лидеру, 81–200 cp — есть альтернатива с более высокой оценкой, свыше 200 cp — заметная разница. Вынужденные и неполностью рассчитанные позиции не входят в среднее; глубина и время ограничены ради быстроты.</p>
-                <p><strong>Это учебная метрика, не Fair Play-оценка.</strong> Она не видит подсказки, процессы, другие устройства или намерения игрока, не выявляет нарушения и не отправляет данные на сервер. Одинаковая точность или близость ходов к движку не доказывает честность либо нечестность.</p>
+                <p><strong>Это учебная метрика, не Fair Play-оценка.</strong> Она не обнаруживает Stockfish или другие внешние движки, не видит процессы, другие устройства или намерения игрока и не выявляет нарушения. Данные не отправляются на сервер. Одинаковая точность или близость ходов к движку не доказывает честность либо нечестность.</p>
               </details>
             </section>
 
             <div class="visibility-audit-card">
               <div class="visibility-audit-copy">
-                <span class="panel-kicker">ВИДИМОСТЬ СТРАНИЦЫ · ТЕКУЩАЯ ПАРТИЯ</span>
-                <strong>Переключения вкладок</strong>
-                <p>После первого хода, пока Dev Mode включён и партия не завершена, скрытие страницы добавит нейтральную отметку.</p>
+                <span class="panel-kicker">ВИДИМОСТЬ И ФОКУС · ТЕКУЩАЯ ПАРТИЯ</span>
+                <strong>Скрытие страницы или потеря фокуса окна</strong>
+                <p>После первого хода в Dev Mode отмечается скрытие страницы или событие потери фокуса окна. Причина не определяется.</p>
               </div>
-              <div class="visibility-audit-counter" aria-label="Число переключений страницы">
-                <strong id="visibilityAuditCount">0</strong><span>раз</span>
+              <div class="visibility-audit-counter" aria-label="Число отметок видимости или фокуса">
+                <strong id="visibilityAuditCount">0</strong><span>всего</span>
               </div>
             </div>
             <div class="visibility-audit-status" id="visibilityAuditStatus" data-state="clear" role="status" aria-live="polite">
               <span class="visibility-audit-dot" aria-hidden="true"></span>
-              <strong id="visibilityAuditFlagLabel">Переключений не зафиксировано</strong>
+              <strong id="visibilityAuditFlagLabel">Потерь видимости или фокуса не отмечено</strong>
               <span class="visibility-audit-flag" id="visibilityAuditFlag" hidden>ОТМЕТКА</span>
             </div>
-            <p class="visibility-audit-summary" id="visibilityAuditSummary">Отметки считаются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.</p>
-            <ol class="visibility-audit-log" id="visibilityAuditLog" aria-label="Журнал скрытий страницы">
+            <p class="visibility-audit-summary" id="visibilityAuditSummary">Сигналы видимости и фокуса записываются только в активной партии и при включённом Dev Mode; игра не ставится на паузу.</p>
+            <ol class="visibility-audit-log" id="visibilityAuditLog" aria-label="Журнал сигналов видимости и фокуса">
               <li class="visibility-audit-empty">Пока журнал пуст.</li>
             </ol>
-            <div class="visibility-audit-note"><strong>Важно:</strong> браузер не определяет, идёт ли стрим, и не отличает переключение вкладки от сворачивания окна или некоторых системных событий. Это нейтральная отметка, не доказательство нечестной игры; санкций и остановки партии нет.</div>
+            <div class="visibility-audit-note"><strong>Важно:</strong> браузер фиксирует только потерю видимости или фокуса, но не знает её причину: это может быть другая вкладка, другое окно, сворачивание, системное окно или событие браузера. Возможны пропуски и ложные отметки. Это нейтральный сигнал, не доказательство нечестной игры; он не ставит партию на паузу и не влечёт санкций.</div>
 
             <section class="fairplay-public-panel" aria-labelledby="fairplayPublicTitle">
               <div class="fairplay-public-heading">
@@ -419,7 +419,7 @@
 
           <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
             <div class="fairplay-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
-            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p id="fairplayStatusDescription">В этой версии нет серверной проверки ходов и защиты от внешних подсказок. Не используй её как защищённую соревновательную среду.</p></div>
+            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p id="fairplayStatusDescription">В этой версии нет онлайн-сервера и обнаружения внешних движков вроде Stockfish. Приложение не видит другие программы или подсказки, поэтому это не защищённая соревновательная среда.</p></div>
           </section>
 
           <div class="fairplay-facts-grid">

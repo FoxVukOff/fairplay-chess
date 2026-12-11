@@ -48,7 +48,7 @@ Only complete comparisons with more than one legal move contribute to the averag
 
 ### 3. Neutral visibility notes
 
-While Dev Mode is active, a browser `visibilitychange` event during a started, unfinished game adds a local note. Browsers cannot reliably tell whether this came from changing tabs, minimizing a window, a system event, or a broadcast. It never pauses a game and never triggers a penalty.
+While Dev Mode is active, `visibilitychange` and window `blur`/`focus` events during a started, unfinished game add a local note. The Lab combines overlapping blur/hidden events into one open note and closes it on the first visible/focused event. This lets it note some switches to another window that do not fire `visibilitychange`, but browsers cannot reliably tell the cause: it may be another tab/window, minimizing, a system dialog, browser chrome, or a broadcast. Events can be missed or falsely noted. It never pauses a game and never triggers a penalty.
 
 ## What it cannot do
 
