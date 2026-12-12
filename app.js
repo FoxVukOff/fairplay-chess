@@ -32,13 +32,13 @@
   const fairplayAuditStatusElement = document.getElementById('fairplayAuditStatus');
   const fairplayAuditStateLabel = document.getElementById('fairplayAuditStateLabel');
   const fairplayAuditSummary = document.getElementById('fairplayAuditSummary');
-  const fairplayReviewStatusElement = document.getElementById('fairplayReviewStatus');
-  const fairplayReviewCountElement = document.getElementById('fairplayReviewCount');
-  const fairplayReviewCloseRateElement = document.getElementById('fairplayReviewCloseRate');
-  const fairplayReviewAverageGapElement = document.getElementById('fairplayReviewAverageGap');
-  const fairplayReviewForcedCountElement = document.getElementById('fairplayReviewForcedCount');
-  const fairplayReviewCaptionElement = document.getElementById('fairplayReviewCaption');
-  const fairplayReviewLogElement = document.getElementById('fairplayReviewLog');
+  const fairplayMonitorStatusElement = document.getElementById('fairplayMonitorStatus');
+  const fairplayMonitorGamesElement = document.getElementById('fairplayMonitorGames');
+  const fairplayMonitorMovesElement = document.getElementById('fairplayMonitorMoves');
+  const fairplayMonitorTopRateElement = document.getElementById('fairplayMonitorTopRate');
+  const fairplayMonitorNearRateElement = document.getElementById('fairplayMonitorNearRate');
+  const fairplayMonitorSummaryElement = document.getElementById('fairplayMonitorSummary');
+  const fairplayMonitorRecentElement = document.getElementById('fairplayMonitorRecent');
   const fairplayStatusTitleElement = document.getElementById('fairplayStatusTitle');
   const fairplayStatusDescriptionElement = document.getElementById('fairplayStatusDescription');
   const fairplayPlayDisclaimerElement = document.getElementById('fairplayPlayDisclaimer');
@@ -88,19 +88,21 @@
   let statsStorageAvailable = true;
   let gameStartedAt = null;
   let savedResultId = null;
+  let savedFairplayGameId = null;
   let resetFocusTarget = null;
   let devModeActive = false;
   let devCodeBuffer = '';
   let visibilitySwitchCount = 0;
   let visibilityAuditLog = [];
   let openVisibilityEntry = null;
-  let fairplayMoveReviews = [];
-  let fairplayReviewQueue = [];
-  let fairplayReviewWorker = null;
-  let fairplayActiveReviewJob = null;
-  let fairplayReviewSession = 0;
-  let fairplayReviewJobCounter = 0;
-  let fairplayReviewError = false;
+  let localFairplayGames = [];
+  let fairplayHistoryStorageAvailable = true;
+  let fairplayAnalysisQueue = [];
+  let fairplayAnalysisWorker = null;
+  let fairplayActiveAnalysisJob = null;
+  let fairplayAnalysisJobCounter = 0;
+  let fairplayAnalysisWorkerError = false;
+  let activeFairplayGameId = null;
 
   function readPreferences() {
     try {
@@ -140,21 +142,21 @@
     if (visibilityGameFlagElement) visibilityGameFlagElement.hidden = !devModeActive || visibilitySwitchCount === 0;
     if (fairplayStatusTitleElement) {
       fairplayStatusTitleElement.textContent = devModeActive
-        ? 'Fair Play Lab — локальный прототип.'
-        : 'Fair Play пока в разработке.';
+        ? 'Fair Play Lab — локальная проверка.'
+        : 'Локальный монитор Fair Play.';
     }
     if (fairplayStatusDescriptionElement) {
       fairplayStatusDescriptionElement.textContent = devModeActive
-        ? 'В Dev Mode доступны локальная сверка журнала, нейтральные отметки видимости/фокуса и учебный обзор ходов собственным движком. Серверной проверки или обнаружения Stockfish/внешних подсказок нет; санкций тоже нет.'
-        : 'В этой версии нет онлайн-сервера и обнаружения внешних движков вроде Stockfish. Приложение не видит другие программы или подсказки, поэтому это не защищённая соревновательная среда.';
+        ? 'Монитор сравнивает историю партий с локальным движком и ищет повторяющийся статистический шаблон. Он не может увидеть запущенный Stockfish; результат не является доказательством или санкцией.'
+        : 'Завершённые партии анализируются на этом устройстве. Монитор может отметить устойчивый движковый шаблон, но не видит процесс Stockfish и не доказывает нарушение.';
     }
     if (fairplayPlayDisclaimerElement) {
       fairplayPlayDisclaimerElement.textContent = devModeActive
-        ? 'Fair Play Lab открыт в Dev Mode. Это локальный прототип без серверной проверки и санкций.'
-        : 'Fair Play — в разработке. Пока доступны партии с ИИ.';
+        ? 'Fair Play анализирует историю партий только локально; внешние программы браузеру не видны.'
+        : 'Локальный монитор анализирует завершённые партии; его сигнал не является доказательством нечестной игры.';
     }
     refreshFairplayAudit();
-    renderFairplayMoveReview();
+    renderLocalFairplayMonitor();
     document.title = devModeActive ? 'FairPlay Chess · Alpha Dev Mode' : 'FairPlay Chess — играй честно';
   }
 
@@ -165,13 +167,7 @@
       else window.sessionStorage.removeItem(DEV_MODE_STORAGE_KEY);
     } catch (_) { /* the mode still works until this page is closed */ }
     renderDevMode();
-    if (devModeActive) {
-      rebuildFairplayReviewQueue();
-      navigateTo('fairplay');
-    } else {
-      cancelFairplayReviewWork();
-      renderFairplayMoveReview();
-    }
+    if (devModeActive) navigateTo('fairplay');
     showToast(devModeActive ? 'Alpha Dev Mode включён. Fair Play Lab открыт.' : 'Dev Mode выключен.');
   }
 
@@ -239,10 +235,12 @@
   }
 
   function recordCompletedGame(outcome) {
-    if (!outcome || !outcome.over || !moveRecords.length || savedResultId) return false;
+    if (!outcome || !outcome.over || !moveRecords.length || savedResultId || savedFairplayGameId) return false;
+    const id = activeFairplayGameId || createStatsId();
+    const playedAt = new Date().toISOString();
     const record = {
-      id: createStatsId(),
-      playedAt: new Date().toISOString(),
+      id,
+      playedAt,
       result: outcome.winner === null ? 'draw' : outcome.winner === userColor ? 'win' : 'loss',
       reason: outcome.reason,
       level: selectedLevel,
@@ -252,24 +250,56 @@
     };
     try {
       localGameStats = Stats.append(localGameStats, record);
+      savedResultId = id;
+      saveLocalStats();
+      renderStats();
     } catch (_) {
-      return false;
+      statsStorageAvailable = false;
     }
-    savedResultId = record.id;
-    saveLocalStats();
-    renderStats();
-    return true;
+
+    const fairplayRecord = {
+      id,
+      playedAt,
+      result: record.result,
+      reason: record.reason,
+      level: selectedLevel,
+      userColor,
+      moves: moveRecords.map(move => Object.assign({}, move))
+    };
+    try {
+      localFairplayGames = FairPlay.appendHistory(localFairplayGames, fairplayRecord);
+      savedFairplayGameId = id;
+      saveFairplayHistory();
+      rebuildFairplayAnalysisQueue();
+    } catch (_) {
+      fairplayHistoryStorageAvailable = false;
+    }
+    renderLocalFairplayMonitor();
+    return Boolean(savedResultId || savedFairplayGameId);
   }
 
   function removeSavedResult() {
-    if (!savedResultId) return false;
-    const previousLength = localGameStats.length;
-    localGameStats = Stats.remove(localGameStats, savedResultId);
-    savedResultId = null;
-    if (localGameStats.length === previousLength) return false;
-    saveLocalStats();
-    renderStats();
-    return true;
+    let removed = false;
+    if (savedResultId) {
+      const previousLength = localGameStats.length;
+      localGameStats = Stats.remove(localGameStats, savedResultId);
+      removed = localGameStats.length !== previousLength || removed;
+      savedResultId = null;
+      if (removed) {
+        saveLocalStats();
+        renderStats();
+      }
+    }
+    if (savedFairplayGameId) {
+      const previousLength = localFairplayGames.length;
+      localFairplayGames = FairPlay.removeHistoryGame(localFairplayGames, savedFairplayGameId);
+      removed = localFairplayGames.length !== previousLength || removed;
+      fairplayAnalysisQueue = fairplayAnalysisQueue.filter(job => job.gameId !== savedFairplayGameId);
+      savedFairplayGameId = null;
+      saveFairplayHistory();
+      renderLocalFairplayMonitor();
+    }
+    return removed;
   }
 
   function russianPlural(count, one, few, many) {
@@ -551,279 +581,344 @@
     return `${index}|${record.color}|${record.from}|${record.to}|${record.promotion || ''}|${record.san || ''}`;
   }
 
-  function fairplayReviewSignature(index, record, state) {
-    const repetitionHistory = Object.keys(state.positionCounts || {}).sort()
-      .map(key => `${key}:${state.positionCounts[key]}`).join(';');
-    return `${Core.positionKey(state)}|${repetitionHistory}|${fairplayRecordKey(index, record)}`;
+  function fairplayAnalysisKey(gameId, index) {
+    return `${gameId}|${index}`;
   }
 
-  function createFairplayReviewWorker() {
+  function fairplayStateSignature(state) {
+    const repetitionHistory = Object.keys(state.positionCounts || {}).sort()
+      .map(key => `${key}:${state.positionCounts[key]}`).join(';');
+    return `${Core.positionKey(state)}|halfmove:${state.halfmove || 0}|${repetitionHistory}`;
+  }
+
+  function loadFairplayHistory() {
+    try {
+      localFairplayGames = FairPlay.loadHistory(window.localStorage);
+      fairplayHistoryStorageAvailable = true;
+    } catch (_) {
+      localFairplayGames = [];
+      fairplayHistoryStorageAvailable = false;
+    }
+  }
+
+  function saveFairplayHistory() {
+    try {
+      localFairplayGames = FairPlay.saveHistory(window.localStorage, localFairplayGames);
+      fairplayHistoryStorageAvailable = true;
+      return true;
+    } catch (_) {
+      fairplayHistoryStorageAvailable = false;
+      return false;
+    }
+  }
+
+  function createFairplayAnalysisWorker() {
     if (!('Worker' in window)) return null;
     try {
       const nextWorker = new Worker('./fairplay-worker.js');
-      nextWorker.addEventListener('message', onFairplayReviewMessage);
-      nextWorker.addEventListener('error', onFairplayReviewError);
+      nextWorker.addEventListener('message', onFairplayAnalysisMessage);
+      nextWorker.addEventListener('error', onFairplayAnalysisError);
       return nextWorker;
     } catch (_) {
       return null;
     }
   }
 
-  function cancelFairplayReviewWork() {
-    fairplayReviewSession++;
-    fairplayReviewQueue = [];
-    fairplayActiveReviewJob = null;
-    fairplayReviewError = false;
-    if (fairplayReviewWorker) {
-      fairplayReviewWorker.removeEventListener('message', onFairplayReviewMessage);
-      fairplayReviewWorker.removeEventListener('error', onFairplayReviewError);
-      fairplayReviewWorker.terminate();
-      fairplayReviewWorker = null;
+  function ensureFairplayAnalysisWorker() {
+    if (fairplayAnalysisWorker) return true;
+    if (fairplayAnalysisWorkerError) return false;
+    fairplayAnalysisWorker = createFairplayAnalysisWorker();
+    if (!fairplayAnalysisWorker) {
+      fairplayAnalysisWorkerError = true;
+      return false;
     }
+    return true;
   }
 
-  function queueFairplayReview(state, move, index) {
-    const record = moveRecords[index];
-    if (!devModeActive || !record || record.color !== userColor) return;
-    const signature = fairplayReviewSignature(index, record, state);
-    const alreadyKnown = fairplayMoveReviews.some(item => item.plyIndex === index && item.signature === signature) ||
-      fairplayReviewQueue.some(item => item.plyIndex === index && item.signature === signature) ||
-      (fairplayActiveReviewJob && fairplayActiveReviewJob.plyIndex === index && fairplayActiveReviewJob.signature === signature);
-    if (alreadyKnown) return;
+  function enqueueFairplayAnalysis(state, move, index, gameId, record, deferStart) {
+    const savedGame = localFairplayGames.find(gameRecord => gameRecord.id === gameId);
+    if (!state || !move || !record || !savedGame || record.color !== savedGame.userColor) return;
+    const stateSignature = fairplayStateSignature(state);
+    const positionFingerprint = FairPlay.positionFingerprint(stateSignature);
+    const reviewIsCurrent = record.review && record.review.ok !== false &&
+      record.review.analysisVersion === FairPlay.ANALYSIS_VERSION &&
+      record.review.positionFingerprint === positionFingerprint;
+    if (reviewIsCurrent) return;
+    const key = fairplayAnalysisKey(gameId, index);
+    if ((fairplayActiveAnalysisJob && fairplayAnalysisKey(fairplayActiveAnalysisJob.gameId, fairplayActiveAnalysisJob.plyIndex) === key) ||
+        fairplayAnalysisQueue.some(job => fairplayAnalysisKey(job.gameId, job.plyIndex) === key)) return;
 
-    if (!fairplayReviewWorker) fairplayReviewWorker = createFairplayReviewWorker();
-    if (!fairplayReviewWorker) {
-      fairplayReviewError = true;
-      renderFairplayMoveReview();
-      return;
-    }
-
-    fairplayReviewError = false;
-    fairplayReviewQueue.push({
-      id: ++fairplayReviewJobCounter,
-      session: fairplayReviewSession,
+    fairplayAnalysisQueue.push({
+      id: ++fairplayAnalysisJobCounter,
+      gameId,
       plyIndex: index,
-      signature,
       recordKey: fairplayRecordKey(index, record),
-      san: record.san,
-      color: record.color,
+      stateSignature,
+      positionFingerprint,
       state: cloneGame(state),
       move: { from: move.from, to: move.to, promotion: move.promotion || null, castle: move.castle || null }
     });
-    renderFairplayMoveReview();
-    processFairplayReviewQueue();
+    if (!deferStart) processFairplayAnalysisQueue();
   }
 
-  function rebuildFairplayReviewQueue() {
-    const previousReviews = fairplayMoveReviews.slice();
-    cancelFairplayReviewWork();
-    if (devModeActive) {
-      fairplayReviewWorker = createFairplayReviewWorker();
-      if (!fairplayReviewWorker) fairplayReviewError = true;
-    }
-    const keptReviews = [];
-    const missingJobs = [];
-    let replay = Core.createGame();
+  function appendReplayedMove(state, move) {
+    const next = Core.makeMove(state, move);
+    next.positionCounts = Object.assign({}, state.positionCounts || {});
+    const key = Core.positionKey(next);
+    next.positionCounts[key] = (next.positionCounts[key] || 0) + 1;
+    return next;
+  }
 
-    for (let index = 0; index < moveRecords.length; index++) {
-      const record = moveRecords[index];
+  function enqueueSavedGameAnalysis(gameRecord) {
+    if (!gameRecord || !Array.isArray(gameRecord.moves)) return false;
+    let migratedReview = false;
+    let replay = Core.createGame();
+    for (let index = 0; index < gameRecord.moves.length; index++) {
+      const record = gameRecord.moves[index];
       const legal = Core.getLegalMoves(replay);
       const move = record && legal.find(candidate => candidate.from === record.from && candidate.to === record.to &&
-        (candidate.promotion || '') === (record.promotion || ''));
-      if (!move || !record || record.color !== replay.side) break;
-
-      if (record.color === userColor) {
-        const signature = fairplayReviewSignature(index, record, replay);
-        const previous = previousReviews.find(item => item.plyIndex === index && item.signature === signature);
-        if (previous) keptReviews.push(previous);
-        else if (fairplayReviewWorker) {
-          missingJobs.push({
-            id: ++fairplayReviewJobCounter,
-            session: fairplayReviewSession,
-            plyIndex: index,
-            signature,
-            recordKey: fairplayRecordKey(index, record),
-            san: record.san,
-            color: record.color,
-            state: cloneGame(replay),
-            move: { from: move.from, to: move.to, promotion: move.promotion || null, castle: move.castle || null }
+        (candidate.promotion || '') === (record.promotion || '') && (candidate.castle || '') === (record.castle || ''));
+      if (!record || record.color !== replay.side || !move) break;
+      if (record.color === gameRecord.userColor) {
+        const fingerprint = FairPlay.positionFingerprint(fairplayStateSignature(replay));
+        if (record.review && record.review.ok !== false && record.review.analysisVersion < FairPlay.ANALYSIS_VERSION) {
+          const migrated = Object.assign({}, record.review, {
+            analysisVersion: FairPlay.ANALYSIS_VERSION,
+            positionFingerprint: fingerprint
           });
+          localFairplayGames = FairPlay.updateHistoryReview(localFairplayGames, gameRecord.id, index, migrated);
+          migratedReview = true;
+        } else {
+          enqueueFairplayAnalysis(replay, move, index, gameRecord.id, record, true);
         }
       }
-
-      const next = Core.makeMove(replay, move);
-      next.positionCounts = Object.assign({}, replay.positionCounts || {});
-      const key = Core.positionKey(next);
-      next.positionCounts[key] = (next.positionCounts[key] || 0) + 1;
-      replay = next;
+      replay = appendReplayedMove(replay, move);
     }
-
-    fairplayMoveReviews = keptReviews;
-    fairplayReviewQueue = missingJobs;
-    renderFairplayMoveReview();
-    processFairplayReviewQueue();
+    return migratedReview;
   }
 
-  function processFairplayReviewQueue() {
-    if (!devModeActive || !fairplayReviewWorker || fairplayActiveReviewJob || !fairplayReviewQueue.length) {
-      renderFairplayMoveReview();
+  function rebuildFairplayAnalysisQueue() {
+    fairplayAnalysisQueue = [];
+    let migratedReviews = false;
+    localFairplayGames.forEach(gameRecord => {
+      if (enqueueSavedGameAnalysis(gameRecord)) migratedReviews = true;
+    });
+    if (migratedReviews) saveFairplayHistory();
+    processFairplayAnalysisQueue();
+    renderLocalFairplayMonitor();
+  }
+
+  function normalizeFairplayReview(analysis) {
+    const review = analysis && typeof analysis === 'object' ? analysis : {};
+    const lossCp = review.lossCp === null || review.lossCp === undefined ? null : Number(review.lossCp);
+    const scoreSpreadCp = review.scoreSpreadCp === null || review.scoreSpreadCp === undefined ? null : Number(review.scoreSpreadCp);
+    return {
+      ok: review.ok !== false,
+      complete: Boolean(review.complete),
+      forced: Boolean(review.forced),
+      legalMoveCount: Math.max(0, Math.floor(Number(review.legalMoveCount) || 0)),
+      comparedMoveCount: Math.max(0, Math.floor(Number(review.comparedMoveCount) || 0)),
+      rank: Number.isInteger(Number(review.rank)) && Number(review.rank) > 0 ? Number(review.rank) : null,
+      lossCp: Number.isFinite(lossCp) ? lossCp : null,
+      scoreSpreadCp: Number.isFinite(scoreSpreadCp) ? scoreSpreadCp : null,
+      depth: Math.max(0, Math.floor(Number(review.depth) || 0)),
+      analysisVersion: Number.isInteger(Number(review.analysisVersion)) ? Number(review.analysisVersion) : 0,
+      positionFingerprint: typeof review.positionFingerprint === 'string' && /^[0-9a-f]{16}$/i.test(review.positionFingerprint)
+        ? review.positionFingerprint.toLowerCase() : null
+    };
+  }
+
+  function applyFairplayAnalysisResult(job, review) {
+    if (!job) return;
+    const storedReview = Object.assign({}, review, {
+      analysisVersion: FairPlay.ANALYSIS_VERSION,
+      positionFingerprint: job.positionFingerprint
+    });
+    if (job.gameId === activeFairplayGameId) {
+      const currentRecord = moveRecords[job.plyIndex];
+      if (currentRecord && fairplayRecordKey(job.plyIndex, currentRecord) === job.recordKey &&
+          currentRecord.stateSignature === job.stateSignature) {
+        currentRecord.review = storedReview;
+      }
+    }
+    if (localFairplayGames.some(gameRecord => gameRecord.id === job.gameId)) {
+      localFairplayGames = FairPlay.updateHistoryReview(localFairplayGames, job.gameId, job.plyIndex, storedReview);
+      saveFairplayHistory();
+    }
+    renderLocalFairplayMonitor();
+  }
+
+  function processFairplayAnalysisQueue() {
+    if (fairplayActiveAnalysisJob || !fairplayAnalysisQueue.length || thinking || (moveRecords.length > 0 && !gameOver)) {
+      renderLocalFairplayMonitor();
       return;
     }
-    const job = fairplayReviewQueue.shift();
-    fairplayReviewError = false;
-    fairplayActiveReviewJob = job;
+    if (!ensureFairplayAnalysisWorker()) {
+      renderLocalFairplayMonitor();
+      return;
+    }
+    const job = fairplayAnalysisQueue.shift();
+    fairplayActiveAnalysisJob = job;
     try {
-      fairplayReviewWorker.postMessage({
+      fairplayAnalysisWorker.postMessage({
         id: job.id,
-        mode: 'review-move',
+        mode: 'analyze-move',
         state: job.state,
         move: job.move,
-        options: { depth: 2, maxNodes: 18_000, timeMs: 160 }
+        options: { depth: 2, maxNodes: 120_000, timeMs: 500 }
       });
     } catch (_) {
-      fairplayActiveReviewJob = null;
-      fairplayReviewQueue = [];
-      fairplayReviewError = true;
+      fairplayActiveAnalysisJob = null;
+      fairplayAnalysisWorkerError = true;
+      applyFairplayAnalysisResult(job, normalizeFairplayReview({ ok: false }));
+      if (fairplayAnalysisWorker) {
+        fairplayAnalysisWorker.removeEventListener('message', onFairplayAnalysisMessage);
+        fairplayAnalysisWorker.removeEventListener('error', onFairplayAnalysisError);
+        fairplayAnalysisWorker.terminate();
+        fairplayAnalysisWorker = null;
+      }
     }
-    renderFairplayMoveReview();
+    renderLocalFairplayMonitor();
   }
 
-  function onFairplayReviewMessage(event) {
+  function onFairplayAnalysisMessage(event) {
     const message = event.data || {};
-    const job = fairplayActiveReviewJob;
+    const job = fairplayActiveAnalysisJob;
     if (!job || message.id !== job.id) return;
-    fairplayActiveReviewJob = null;
+    fairplayActiveAnalysisJob = null;
+    const analysis = message.analysis || { ok: false, error: message.error || 'analysis-failed' };
+    applyFairplayAnalysisResult(job, normalizeFairplayReview(analysis));
+    processFairplayAnalysisQueue();
+  }
 
-    const currentRecord = moveRecords[job.plyIndex];
-    if (job.session === fairplayReviewSession && devModeActive && currentRecord &&
-        fairplayRecordKey(job.plyIndex, currentRecord) === job.recordKey) {
-      const analysis = message.analysis || { ok: false, error: message.error || 'review-failed' };
-      fairplayMoveReviews = fairplayMoveReviews.filter(item => item.plyIndex !== job.plyIndex);
-      fairplayMoveReviews.push({
-        plyIndex: job.plyIndex,
-        signature: job.signature,
-        recordKey: job.recordKey,
-        san: job.san,
-        color: job.color,
-        analysis
-      });
-      fairplayReviewError = Boolean(message.error);
+  function onFairplayAnalysisError() {
+    const job = fairplayActiveAnalysisJob;
+    fairplayActiveAnalysisJob = null;
+    fairplayAnalysisWorkerError = true;
+    if (fairplayAnalysisWorker) {
+      fairplayAnalysisWorker.removeEventListener('message', onFairplayAnalysisMessage);
+      fairplayAnalysisWorker.removeEventListener('error', onFairplayAnalysisError);
+      fairplayAnalysisWorker.terminate();
+      fairplayAnalysisWorker = null;
     }
-    processFairplayReviewQueue();
+    if (job) applyFairplayAnalysisResult(job, normalizeFairplayReview({ ok: false }));
+    renderLocalFairplayMonitor();
   }
 
-  function onFairplayReviewError() {
-    fairplayActiveReviewJob = null;
-    fairplayReviewQueue = [];
-    fairplayReviewError = true;
-    if (fairplayReviewWorker) {
-      fairplayReviewWorker.removeEventListener('message', onFairplayReviewMessage);
-      fairplayReviewWorker.removeEventListener('error', onFairplayReviewError);
-      fairplayReviewWorker.terminate();
-      fairplayReviewWorker = null;
+  function restartFairplayAnalysisWorker() {
+    if (fairplayAnalysisWorker) {
+      fairplayAnalysisWorker.removeEventListener('message', onFairplayAnalysisMessage);
+      fairplayAnalysisWorker.removeEventListener('error', onFairplayAnalysisError);
+      fairplayAnalysisWorker.terminate();
+      fairplayAnalysisWorker = null;
     }
-    renderFairplayMoveReview();
+    fairplayAnalysisQueue = [];
+    fairplayActiveAnalysisJob = null;
+    fairplayAnalysisWorkerError = false;
   }
 
-  function formatFairplayMove(move) {
-    if (!move || !Number.isInteger(move.from) || !Number.isInteger(move.to)) return '—';
-    return `${Core.squareName(move.from)}–${Core.squareName(move.to)}${move.promotion ? `=${move.promotion}` : ''}`;
+  function clearFairplayHistory() {
+    if (!localFairplayGames.length) return;
+    if (typeof window.confirm === 'function' &&
+        !window.confirm('Очистить сохранённую историю локального Fair Play-анализа? Результаты партий в статистике не изменятся.')) return;
+    restartFairplayAnalysisWorker();
+    localFairplayGames = [];
+    saveFairplayHistory();
+    rebuildFairplayAnalysisQueue();
+    showToast('История локального Fair Play-анализа очищена.');
   }
 
-  function renderFairplayMoveReview() {
-    if (!fairplayReviewStatusElement || !fairplayReviewCountElement || !fairplayReviewCloseRateElement ||
-        !fairplayReviewAverageGapElement || !fairplayReviewForcedCountElement || !fairplayReviewCaptionElement ||
-        !fairplayReviewLogElement) return;
+  function formatFairplayDate(timestamp) {
+    const value = Date.parse(timestamp);
+    return Number.isFinite(value) ? new Date(value).toLocaleDateString('ru-RU') : 'дата неизвестна';
+  }
 
-    const userTurns = moveRecords.map((record, index) => ({ record, index }))
-      .filter(item => item.record && item.record.color === userColor);
-    const validReviews = fairplayMoveReviews.filter(item => {
-      const record = moveRecords[item.plyIndex];
-      return record && fairplayRecordKey(item.plyIndex, record) === item.recordKey;
-    });
-    const summary = FairPlay.summarizeReviews(validReviews, userTurns.length);
-    const waiting = fairplayReviewQueue.length + (fairplayActiveReviewJob ? 1 : 0);
+  function renderLocalFairplayMonitor() {
+    if (!fairplayMonitorStatusElement || !fairplayMonitorGamesElement || !fairplayMonitorMovesElement ||
+        !fairplayMonitorTopRateElement || !fairplayMonitorNearRateElement || !fairplayMonitorSummaryElement ||
+        !fairplayMonitorRecentElement) return;
 
-    fairplayReviewCountElement.textContent = `${summary.received}/${userTurns.length}`;
-    fairplayReviewCloseRateElement.textContent = summary.closeRate === null ? '—' : `${summary.closeRate}%`;
-    fairplayReviewAverageGapElement.textContent = summary.averageGapCp === null ? '—' : `${summary.averageGapCp} cp`;
-    fairplayReviewForcedCountElement.textContent = String(summary.forced);
+    const summary = FairPlay.summarizeLocalHistory(localFairplayGames);
+    const pending = fairplayAnalysisQueue.length + (fairplayActiveAnalysisJob ? 1 : 0);
+    const totalPending = summary.pendingMoves;
+    fairplayMonitorGamesElement.textContent = String(summary.qualifyingGames);
+    fairplayMonitorMovesElement.textContent = String(summary.sampleMoves);
+    const clearButton = document.getElementById('clearFairplayHistory');
+    if (clearButton) clearButton.disabled = summary.games === 0;
+    fairplayMonitorTopRateElement.textContent = summary.topRate === null ? '—' : `${summary.topRate}%`;
+    fairplayMonitorNearRateElement.textContent = summary.nearRate === null ? '—' : `${summary.nearRate}%`;
 
-    if (!devModeActive) {
-      fairplayReviewStatusElement.dataset.state = 'idle';
-      fairplayReviewStatusElement.textContent = 'Включи Dev Mode для локального обзора';
-    } else if (fairplayReviewError) {
-      fairplayReviewStatusElement.dataset.state = 'error';
-      fairplayReviewStatusElement.textContent = 'Обзор движком недоступен в этом браузере';
-    } else if (!userTurns.length) {
-      fairplayReviewStatusElement.dataset.state = 'idle';
-      fairplayReviewStatusElement.textContent = 'Автообзор ждёт первого твоего хода';
-    } else if (waiting) {
-      fairplayReviewStatusElement.dataset.state = 'working';
-      fairplayReviewStatusElement.textContent = `Автообзор: ${summary.received} из ${userTurns.length} · в очереди ${waiting}`;
-    } else if (summary.received < userTurns.length) {
-      fairplayReviewStatusElement.dataset.state = 'partial';
-      fairplayReviewStatusElement.textContent = `Пока разобрано ${summary.received} из ${userTurns.length} твоих ходов`;
+    let state = 'idle';
+    let status = 'Недостаточно партий и решений';
+    let message = `Для первичного сигнала нужны не менее ${FairPlay.LOCAL_SIGNAL_RULES.minimumGames} подходящих партий, минимум ${FairPlay.LOCAL_SIGNAL_RULES.minimumMovesPerGame} уникальных решений в каждой и ${FairPlay.LOCAL_SIGNAL_RULES.minimumComparableMoves} уникальных позиций в общей выборке.`;
+    if (fairplayAnalysisWorkerError && pending) {
+      state = 'error';
+      status = 'Локальный анализ недоступен';
+      message = `Не удалось запустить встроенный движок. ${totalPending} ходов пока не рассчитано; обнови страницу или проверь поддержку Web Worker.`;
+    } else if (pending) {
+      state = 'working';
+      status = `Анализируется история · осталось ${pending}`;
+      message = `Встроенный движок сравнивает легальные варианты в фоне; анализ не блокирует партию. Сейчас найдено ${summary.comparableMoves} уникальных содержательных позиций, из них ${summary.sampleMoves} вошли в выборку подходящих партий; ожидают анализа ${totalPending}.`;
+    } else if (summary.patternSignal) {
+      state = 'flagged';
+      status = 'Устойчивый шаблон — нужна дополнительная проверка';
+      message = `В ${summary.qualifyingGames} подходящих партиях собрано ${summary.sampleMoves} уникальных содержательных решений. В среднем по партиям ${summary.topRate}% решений были в пределах ${FairPlay.GAP_BANDS.top} cp от локального лидера, ${summary.nearRate}% — в пределах ${FairPlay.GAP_BANDS.near} cp; средний разрыв — ${summary.averageGapCp} cp. Это только статистический сигнал, не вывод об использовании Stockfish или доказательство нарушения.`;
+    } else if (summary.enoughSample) {
+      state = 'clear';
+      status = 'Устойчивый шаблон не отмечен';
+      message = `В выборке из ${summary.qualifyingGames} подходящих партий и ${summary.sampleMoves} уникальных сравнений заданный шаблон не отмечен. Это не подтверждает честность и не исключает внешнюю помощь.`;
+    } else if (summary.games) {
+      status = 'Пока недостаточно пригодных данных';
+      message = `Сохранено ${summary.games} партий; движок сравнил ${summary.comparableMoves} уникальных содержательных позиций, ${summary.qualifyingGames} партий набрали минимум ${FairPlay.LOCAL_SIGNAL_RULES.minimumMovesPerGame} таких решений. Для сигнала нужны минимум ${FairPlay.LOCAL_SIGNAL_RULES.minimumGames} подходящих партий и ${FairPlay.LOCAL_SIGNAL_RULES.minimumComparableMoves} уникальных сравнений. Записи без сохранённого списка ходов анализировать нельзя.`;
+    }
+    if (summary.duplicateMoves) {
+      message += ` ${summary.duplicateMoves} повторяющихся игровых контекста исключено из выборки; один и тот же контекст не считается независимым повтором.`;
+    }
+    if (summary.failedMoves) {
+      message += ` ${summary.failedMoves} ходов не удалось полностью посчитать; они исключены из сравнения.`;
+    }
+    if (!fairplayHistoryStorageAvailable) {
+      message += ' Не удалось сохранить историю в localStorage: после закрытия вкладки локальные данные могут пропасть.';
     } else {
-      fairplayReviewStatusElement.dataset.state = 'ready';
-      fairplayReviewStatusElement.textContent = `Автообзор завершён · ${summary.received} ходов`;
+      message += ' Ходы и результаты анализа хранятся только в localStorage этого браузера; на сервер ничего не отправляется.';
     }
+    fairplayMonitorStatusElement.dataset.state = state;
+    fairplayMonitorStatusElement.textContent = status;
+    fairplayMonitorSummaryElement.textContent = message;
 
-    if (!userTurns.length) {
-      fairplayReviewCaptionElement.textContent = 'После твоего первого хода локальный движок начнёт сравнивать варианты автоматически, не блокируя партию.';
-    } else {
-      fairplayReviewCaptionElement.textContent = `${summary.received} из ${userTurns.length} ходов получили ответ; ${summary.completeComparisons} полных сравнений вошли в учебную сводку. Вынужденные и неполные позиции исключаются.`;
-    }
-
-    fairplayReviewLogElement.textContent = '';
-    const recentTurns = userTurns.slice(-12).reverse();
-    if (!recentTurns.length) {
+    fairplayMonitorRecentElement.textContent = '';
+    const recentGames = localFairplayGames.slice(-5).reverse();
+    if (!recentGames.length) {
       const empty = document.createElement('li');
       empty.className = 'fairplay-review-empty';
-      empty.textContent = 'Здесь появится автоматический разбор твоих ходов.';
-      fairplayReviewLogElement.appendChild(empty);
+      empty.textContent = 'Заверши новую партию, чтобы добавить её ходы в локальную выборку.';
+      fairplayMonitorRecentElement.appendChild(empty);
       return;
     }
-
-    recentTurns.forEach(({ record, index }) => {
-      const entry = validReviews.find(item => item.plyIndex === index);
-      const analysis = entry && entry.analysis;
-      const grade = FairPlay.classifyMoveReview(analysis);
+    const resultLabels = { win: 'победа', draw: 'ничья', loss: 'поражение' };
+    recentGames.forEach(gameRecord => {
+      const gameSummary = FairPlay.summarizeLocalHistory([gameRecord]);
+      const playerMoveCount = gameRecord.moves.filter(move => move.color === gameRecord.userColor).length;
+      const analyzedMoveCount = gameRecord.moves.filter(move => move.color === gameRecord.userColor && move.review &&
+        move.review.ok && move.review.analysisVersion === FairPlay.ANALYSIS_VERSION && move.review.positionFingerprint).length;
       const row = document.createElement('li');
       row.className = 'fairplay-review-row';
       const main = document.createElement('div');
       main.className = 'fairplay-review-main';
-      const moveName = document.createElement('strong');
-      moveName.className = 'fairplay-review-move';
-      moveName.textContent = `${Math.ceil((index + 1) / 2)}${record.color === 'b' ? '…' : '.'} ${record.san || 'ход'}`;
+      const title = document.createElement('strong');
+      title.className = 'fairplay-review-move';
+      title.textContent = `${formatFairplayDate(gameRecord.playedAt)} · ${resultLabels[gameRecord.result] || 'партия'} · бот ${gameRecord.level}`;
       const badge = document.createElement('span');
-      badge.className = `fairplay-review-badge is-${grade.tone}`;
-      badge.textContent = entry ? grade.label : fairplayReviewError ? 'Нет ответа' : 'В очереди';
-      main.append(moveName, badge);
+      const hasComparable = gameSummary.comparableMoves > 0;
+      badge.className = `fairplay-review-badge ${hasComparable ? 'is-neutral' : 'is-muted'}`;
+      badge.textContent = hasComparable && gameSummary.topRate !== null ? `Топ-варианты ${gameSummary.topRate}%` : `${analyzedMoveCount}/${playerMoveCount} ходов рассчитано`;
+      main.append(title, badge);
       const detail = document.createElement('span');
       detail.className = 'fairplay-review-detail';
-      if (!entry) {
-        detail.textContent = fairplayReviewError
-          ? 'Веб-воркер локального движка не запустился; сверка журнала ходов работает отдельно.'
-          : 'Сравнение будет добавлено автоматически после расчёта в фоновом потоке.';
-      } else if (!analysis || !analysis.ok) {
-        detail.textContent = 'Для этой позиции движок не вернул результат; она не включена в сводку.';
-      } else if (analysis.forced) {
-        detail.textContent = 'Других легальных вариантов не было; вынужденные ходы не оцениваются в сравнительной метрике.';
-      } else if (!analysis.complete) {
-        detail.textContent = `Частично сравнено ${analysis.comparedMoveCount} из ${analysis.legalMoveCount} легальных вариантов; позиция исключена из среднего разрыва.`;
-      } else {
-        detail.textContent = `${analysis.lossCp} cp до локального лидера ${formatFairplayMove(analysis.bestMove)} · глубина ${analysis.depth} · ${analysis.legalMoveCount} вариантов`;
-      }
+      detail.textContent = `${gameSummary.comparableMoves} содержательных сравнений${gameSummary.averageGapCp === null ? '' : ` · среднее расхождение ${gameSummary.averageGapCp} cp`}. Эти показатели сами по себе не устанавливают причину ходов.`;
       row.append(main, detail);
-      fairplayReviewLogElement.appendChild(row);
+      fairplayMonitorRecentElement.appendChild(row);
     });
-  }
-
-  function resetFairplayMoveReviews() {
-    cancelFairplayReviewWork();
-    fairplayMoveReviews = [];
-    renderFairplayMoveReview();
   }
 
   function formatVisibilityTime(timestamp) {
@@ -1186,12 +1281,15 @@
     next.positionCounts = Object.assign({}, game.positionCounts || {});
     const san = chooseMoveSan(game, move, legalBefore, next);
     undoStack.push({ game: before, records: cloneRecords(moveRecords), clocks: Object.assign({}, clocks), clockStarted, gameStartedAt });
-    const recordIndex = moveRecords.length;
-    moveRecords.push({ san, color: game.side, from: move.from, to: move.to, capture: captured, promotion: move.promotion || null, castle: move.castle || null });
+    const moveRecord = {
+      san, color: game.side, from: move.from, to: move.to, capture: captured,
+      promotion: move.promotion || null, castle: move.castle || null,
+      stateSignature: game.side === userColor ? fairplayStateSignature(before) : null, review: null
+    };
+    moveRecords.push(moveRecord);
     recordPosition(next);
     game = next;
     refreshFairplayAudit();
-    if (actor === 'player') queueFairplayReview(before, move, recordIndex);
     selectedSquare = null;
     selectedMoves = [];
     hintMove = null;
@@ -1351,7 +1449,11 @@
       renderAll(outcome.over ? null : outcome);
       return;
     }
-    applyMove(message.move, 'bot');
+    if (!applyMove(message.move, 'bot')) {
+      thinking = false;
+      renderAll();
+      showToast('Ход локального бота не прошёл проверку на легальность. Начни новую партию.');
+    }
   }
 
   function onWorkerError() {
@@ -1418,9 +1520,13 @@
 
   function newGame(announce) {
     restartWorker();
+    if (activeFairplayGameId && !localFairplayGames.some(record => record.id === activeFairplayGameId)) {
+      fairplayAnalysisQueue = fairplayAnalysisQueue.filter(job => job.gameId !== activeFairplayGameId);
+    }
     game = Core.createGame();
     botColor = opposite(userColor);
     orientation = userColor;
+    activeFairplayGameId = createStatsId();
     clocks = { w: timeSetting, b: timeSetting };
     clockStarted = false;
     gameOver = null;
@@ -1436,7 +1542,7 @@
     lastOutcome = null;
     gameStartedAt = null;
     savedResultId = null;
-    resetFairplayMoveReviews();
+    savedFairplayGameId = null;
     refreshFairplayAudit();
     resetVisibilityAudit();
     promotionModal.classList.add('is-hidden');
@@ -1468,6 +1574,7 @@
     if (gameOver) removeSavedResult();
     if (gameOver && gameOver.reason === 'resign') {
       gameOver = null;
+      rebuildFairplayAnalysisQueue();
       renderAll();
       showToast('Сдача отменена.');
       if (game.side === botColor) requestBotTurn();
@@ -1488,7 +1595,7 @@
     }
     selectedSquare = null;
     selectedMoves = [];
-    rebuildFairplayReviewQueue();
+    rebuildFairplayAnalysisQueue();
     renderAll();
     showToast('Ход отменён.');
     if (!gameOver && game.side === botColor) requestBotTurn();
@@ -1814,7 +1921,14 @@
         localGameStats = parseLocalStats(event.newValue);
         renderStats();
       }
+      if (event.key === FairPlay.HISTORY_STORAGE_KEY || event.key === null) {
+        localFairplayGames = FairPlay.parseHistory(event.newValue);
+        fairplayHistoryStorageAvailable = true;
+        rebuildFairplayAnalysisQueue();
+      }
     });
+    const clearFairplayHistoryButton = document.getElementById('clearFairplayHistory');
+    if (clearFairplayHistoryButton) clearFairplayHistoryButton.addEventListener('click', clearFairplayHistory);
     promotionOptionsElement.addEventListener('click', event => {
       const button = event.target.closest('[data-promotion]');
       if (!button || !pendingPromotion) return;
@@ -1845,8 +1959,10 @@
   function init() {
     readPreferences();
     readDevModePreference();
-    renderDevMode();
     localGameStats = readLocalStats();
+    loadFairplayHistory();
+    activeFairplayGameId = createStatsId();
+    renderDevMode();
     buildBotList();
     buildRivalShowcase();
     updateProfileDetails();
@@ -1858,7 +1974,8 @@
     worker = createWorker();
     renderAll();
     renderStats();
-    if (devModeActive) rebuildFairplayReviewQueue();
+    rebuildFairplayAnalysisQueue();
+    if (game.side === botColor) requestBotTurn();
     window.setInterval(tickClock, 1000);
   }
 

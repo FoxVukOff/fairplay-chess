@@ -18,33 +18,6 @@ function applyWithHistory(state, move) {
   return next;
 }
 
-(function testMoveQualityLabelsAreTrainingOnly() {
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, complete: true, lossCp: 12 }).key, 'top');
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, complete: true, lossCp: 65 }).key, 'near');
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, complete: true, lossCp: 150 }).key, 'review');
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, complete: true, lossCp: 350 }).key, 'wide');
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, forced: true, legalMoveCount: 1 }).key, 'forced');
-  assert.equal(FairPlay.classifyMoveReview({ ok: true, complete: false, lossCp: null }).key, 'partial');
-})();
-
-(function testSummaryExcludesForcedAndPartialMovesFromComparativeMetrics() {
-  const summary = FairPlay.summarizeReviews([
-    { ok: true, complete: true, forced: false, legalMoveCount: 12, lossCp: 0 },
-    { ok: true, complete: true, forced: false, legalMoveCount: 20, lossCp: 60 },
-    { ok: true, complete: true, forced: false, legalMoveCount: 8, lossCp: 120 },
-    { ok: true, complete: true, forced: true, legalMoveCount: 1, lossCp: 0 },
-    { ok: true, complete: false, forced: false, legalMoveCount: 30, lossCp: null }
-  ], 7);
-  assert.equal(summary.totalPlayerMoves, 7);
-  assert.equal(summary.received, 5);
-  assert.equal(summary.coverage, 71);
-  assert.equal(summary.completeComparisons, 3);
-  assert.equal(summary.forced, 1);
-  assert.equal(summary.partial, 1);
-  assert.equal(summary.averageGapCp, 60);
-  assert.equal(summary.closeRate, 67);
-})();
-
 (function testReplayChecksLegalMovesMetadataAndFullPositionHistory() {
   const initial = Chess.createGame();
   const move = moveNamed(initial, 'e2', 'e4');
@@ -89,6 +62,101 @@ function applyWithHistory(state, move) {
   assert.equal(FairPlay.auditMoveLog(Chess, tampered, state).issue, 'castle-metadata');
 })();
 
+(function testLocalGameHistoryRoundTripAndReviewUpdate() {
+  const data = new Map();
+  const storage = {
+    getItem(key) { return data.has(key) ? data.get(key) : null; },
+    setItem(key, value) { data.set(key, String(value)); },
+    removeItem(key) { data.delete(key); }
+  };
+  const record = {
+    id: 'local-game-1', playedAt: '2026-12-09T12:00:00.000Z', result: 'win', reason: 'mate',
+    level: 3, userColor: 'w', moves: [
+      { color: 'w', san: 'e4', from: 12, to: 28, capture: false, review: null },
+      { color: 'b', san: 'e5', from: 52, to: 36, capture: false, review: null }
+    ]
+  };
+  let history = FairPlay.appendHistory([], record);
+  history = FairPlay.updateHistoryReview(history, record.id, 0, {
+    ok: true, complete: true, forced: false, legalMoveCount: 20, comparedMoveCount: 20,
+    rank: 1, lossCp: 12, depth: 3, analysisVersion: FairPlay.ANALYSIS_VERSION,
+    positionFingerprint: '0000000000000001'
+  });
+  FairPlay.saveHistory(storage, history);
+  const loaded = FairPlay.loadHistory(storage);
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0].moves[0].review.lossCp, 12);
+  assert.equal(loaded[0].moves[0].review.analysisVersion, FairPlay.ANALYSIS_VERSION);
+  assert.equal(loaded[0].moves[0].review.positionFingerprint, '0000000000000001');
+  assert.equal(FairPlay.removeHistoryGame(loaded, record.id).length, 0);
+})();
+
+(function testLocalPatternSignalNeedsIndependentGamesAndMeaningfulPositions() {
+  function generatedGame(id, humanMoves, spread = 250, lossCp = 0, fingerprintStart = 0) {
+    const moves = [];
+    for (let index = 0; index < humanMoves; index++) {
+      moves.push({
+        color: 'w', san: 'Nf3', from: 1, to: 18, capture: false,
+        review: { ok: true, complete: true, forced: false, legalMoveCount: 20,
+          comparedMoveCount: 20, rank: 1, lossCp, scoreSpreadCp: spread, depth: 3,
+          analysisVersion: FairPlay.ANALYSIS_VERSION,
+          positionFingerprint: (fingerprintStart + index).toString(16).padStart(16, '0') }
+      });
+      moves.push({ color: 'b', san: 'Nf6', from: 57, to: 42, capture: false, review: null });
+    }
+    return { id, playedAt: '2026-12-09T12:00:00.000Z', result: 'draw', reason: 'repetition', level: 3, userColor: 'w', moves };
+  }
+  const enough = Array.from({ length: 5 }, (_, index) => generatedGame(`signal-${index}`, 12, 250, 0, index * 100));
+  const signal = FairPlay.summarizeLocalHistory(enough);
+  assert.equal(signal.analyzedGames, 5);
+  assert.equal(signal.comparableMoves, 60);
+  assert.equal(signal.sampleMoves, 60);
+  assert.equal(signal.topRate, 100);
+  assert.equal(signal.patternSignal, true, 'high engine alignment across multiple games requests review');
+  assert.equal(FairPlay.summarizeLocalHistory(enough.slice(0, 4)).patternSignal, false,
+    'a small number of games cannot trigger the local pattern signal');
+  assert.equal(FairPlay.summarizeLocalHistory(Array.from({ length: 5 }, (_, i) => generatedGame(`small-${i}`, 11, 250, 0, 1_000 + i * 100))).patternSignal, false,
+    'too few comparable positions cannot trigger the local pattern signal');
+  const lowSpread = FairPlay.summarizeLocalHistory(Array.from({ length: 5 }, (_, i) => generatedGame(`flat-${i}`, 12, 99, 0, 2_000 + i * 100)));
+  assert.equal(lowSpread.comparableMoves, 0, 'positions without a meaningful evaluation spread are excluded');
+  assert.equal(lowSpread.patternSignal, false);
+  assert.equal(FairPlay.summarizeLocalHistory(Array.from({ length: 4 }, (_, i) => generatedGame(`four-${i}`, 15, 250, 0, 3_000 + i * 100))).enoughSample, false,
+    'a high match rate in fewer than five games is not enough');
+
+  const repeatedPosition = Array.from({ length: 5 }, (_, index) => generatedGame(`repeat-${index}`, 12, 250, 0, 4_000));
+  const deduplicated = FairPlay.summarizeLocalHistory(repeatedPosition);
+  assert.equal(deduplicated.comparableMoves, 12, 'the same decision contexts are counted once across games');
+  assert.equal(deduplicated.duplicateMoves, 48);
+  assert.equal(deduplicated.qualifyingGames, 1, 'repeated openings do not make several independent qualifying games');
+  assert.equal(deduplicated.patternSignal, false);
+
+  const uneven = [generatedGame('long-game', 100, 250, 100, 10_000)];
+  for (let index = 0; index < 4; index++) {
+    uneven.push(generatedGame(`short-${index}`, 15, 250, 0, 11_000 + index * 100));
+  }
+  const balanced = FairPlay.summarizeLocalHistory(uneven);
+  assert.equal(balanced.sampleMoves, 160);
+  assert.equal(balanced.topRate, 80, 'each qualifying game contributes equally instead of long games dominating');
+  assert.equal(balanced.averageGapCp, 20);
+  assert.equal(balanced.patternSignal, true);
+
+  const legacy = generatedGame('legacy-review', 12);
+  legacy.moves.forEach(move => {
+    if (move.review) {
+      move.review.analysisVersion = 1;
+      move.review.positionFingerprint = null;
+    }
+  });
+  const stale = FairPlay.summarizeLocalHistory([legacy]);
+  assert.equal(stale.pendingMoves, 12, 'old or un-fingerprinted analyses are queued for recalculation');
+  assert.equal(stale.comparableMoves, 0);
+
+  const fingerprint = FairPlay.positionFingerprint('board|side|repetition-context');
+  assert.match(fingerprint, /^[0-9a-f]{16}$/);
+  assert.equal(FairPlay.positionFingerprint('board|side|repetition-context'), fingerprint);
+  assert.notEqual(FairPlay.positionFingerprint('another-position'), fingerprint);
+})();
+
 (function testReplayRejectsIllegalAndWrongSideMoves() {
   const initial = Chess.createGame();
   const impossible = { color: 'w', from: 12, to: 36, promotion: null };
@@ -101,4 +169,4 @@ function applyWithHistory(state, move) {
   assert.equal(wrongSide.issue, 'wrong-side');
 })();
 
-console.log('Fair Play Lab checks passed: training labels, summary, and full move-log replay.');
+console.log('Fair Play checks passed: bounded move comparisons, multi-game signal thresholds, local history, and move-log replay.');

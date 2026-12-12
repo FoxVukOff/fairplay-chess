@@ -1,61 +1,52 @@
-# Fair Play Lab: scope and limits
+# Локальный Fair Play-монитор: устройство и ограничения
 
-This document distinguishes the public Fair Play principles that informed the project from the checks that actually exist in this browser-only prototype.
+Этот документ описывает именно код FairPlay Chess. Монитор работает на устройстве пользователя: отдельный сервер для вычисления локального сигнала не требуется. Это экспериментальный инструмент для просмотра повторяющегося шаблона в партиях против местного бота, а не надёжная система установления нарушений.
 
-## What public Chess.com material says
+## Что делает монитор
 
-The official pages describe a high-level process, not a reproducible algorithm:
+1. После завершения партии приложение сохраняет ходовую запись, результат, уровень бота, сторону игрока и время завершения. Время обдумывания каждого хода не собирается.
+2. Отдельный Web Worker использует встроенный шахматный движок проекта, а не Stockfish. Для хода он анализирует легальные варианты на глубине 2, с ограничением до 120 000 узлов и примерно 500 мс на позицию. Фактические затраты зависят от позиции, браузера и устройства. Партия во время этого анализа не блокируется.
+3. В монитор попадают только полные сравнения нефорсированных решений: как минимум 4 легальных хода и разброс оценок вариантов не менее 100 cp. Частичные расчёты, вынужденные и малоразличимые позиции исключаются.
+4. Каждому решению назначается короткий локальный fingerprint по позиции, счётчику 50 ходов и истории повторений. Повторный анализ того же контекста не считается независимым решением; при совпадении сохраняется первое по времени наблюдение. Fingerprint нужен только для дедупликации и не является защитой от подмены локальных данных.
+5. Сводка даёт одинаковый вес каждой подходящей партии: длинная партия не может одна перевесить несколько коротких. Экран показывает доли в среднем по партиям и недавние партии, а не предлагает лучший ход для каждой позиции. Для старых успешных анализов приложение восстанавливает fingerprint из сохранённой партии и переиспользует числовой результат; отсутствующие или ошибочные анализы запускаются заново.
 
-- Fair Play review combines statistical automation with human review in cases that need it. The public article describes many game-related factors and patterns rather than a single accuracy threshold.
-- A high accuracy score in one game is not, by itself, proof of cheating. Decisions concern multiple signals and context.
-- Rules depend on the format. Live games do not allow outside assistance; Daily chess has limited exceptions for non-engine resources; puzzles and games against computer opponents have different rules.
-- The detailed detection methods are not public. This project does not infer or claim to reproduce them.
+Архив Fair Play хранит максимум 40 партий в отдельном ключе `localStorage`. Он хранится независимо от статистики результатов и удаляется отдельной кнопкой на странице Fair Play. Отмена последнего хода завершённой партии удаляет запись из обоих архивов. Приложение не отправляет эти сведения на сервер.
 
-Official references:
+Незавершённая партия не добавляется в историю. Старые статистические записи не содержат ходов, поэтому автоматически восстановить их анализ нельзя; импорт PGN пока не поддерживается.
+
+## Когда появляется отметка
+
+Первичный сигнал возможен только при одновременном выполнении условий выборки:
+
+- не менее 5 подходящих партий, в каждой — минимум 8 уникальных содержательных решений;
+- минимум 60 уникальных решений в выборке; один и тот же игровой контекст считается один раз во всём архиве;
+- средний по партиям разрыв с локальным лидером не более 28 cp;
+- в среднем по подходящим партиям не менее 78% решений в пределах 20 cp **или** не менее 95% — в пределах 80 cp.
+
+В каждой партии доли и средний разрыв сначала считаются отдельно, затем партии усредняются с равным весом. Это уменьшает влияние очень длинной партии; это не устраняет зависимости между решениями и не делает их статистически независимыми. Правила — открытая эвристика приложения, а не откалиброванная вероятность читерства, порог санкций или научная модель. Проценты относятся к ограниченным оценкам этого встроенного движка. Набор правил можно пересматривать по мере испытаний; прошлые записи оцениваются по текущей версии сводки.
+
+## Что означает результат — и чего он не означает
+
+«Устойчивый шаблон — нужна дополнительная проверка» означает только то, что во множестве содержательных позиций выбранные ходы часто были близки к лучшему варианту, найденному неглубоким локальным поиском. Это может быть поводом посмотреть на партии внимательнее, но **не доказывает использование Stockfish, другой внешней программы или нечестную игру**.
+
+Сильный игрок, простые или повторяющиеся позиции, ограниченность поиска, особенности встроенного бота и подсказки самого приложения способны влиять на результат. Возможны как ложные отметки, так и пропуск подозрительного шаблона. Система не наблюдает источник решения и не знает, почему был сделан ход. Отсутствие отметки тоже не доказывает честность. Приложение не выдаёт вероятность и не применяет автоматические санкции.
+
+## Границы локального подхода
+
+- Браузер не может достоверно увидеть запущенный процесс Stockfish, другое устройство, внешние подсказки или намерения игрока.
+- Ходовая запись и `localStorage` находятся под контролем пользователя, могут быть удалены или изменены; это не защищённый журнал и не проверяемое доказательство.
+- Партии проходят против локального бота, а не против реальных онлайн-соперников. Результат нельзя переносить на рейтинговый матч другой платформы.
+- В Dev Mode остаётся отдельная сверка легальности журнала с финальной позицией. Она помогает находить внутренние расхождения, но не предотвращает вмешательство в браузер.
+- В Dev Mode также записываются некоторые браузерные события `visibilitychange`, `blur` и `focus`. Браузер не знает причину потери фокуса: это может быть другое окно, системный диалог или обычное переключение. События могут пропускаться или возникать нейтрально. **Этот журнал не включён в межпартийный сигнал**, не доказывает нарушение и не ставит партию на паузу.
+
+Для локальной оценки не нужен сервер; серверное хранение, аккаунты, защищённый сбор матчей, проверка процессов, модерация и апелляции в проекте отсутствуют. Эти ограничения не являются утверждением, что локальный движок бесполезен: он может сравнивать решения и находить статистические шаблоны, но не устанавливать источник ходов.
+
+## Публичные принципы Chess.com
+
+Официальные материалы Chess.com описывают высокоуровневые принципы, а не воспроизводимый алгоритм: рассматриваются сочетания сигналов и контекст; одна высокая точность не равна доказательству; подробные методы не раскрываются; правила внешней помощи зависят от формата. FairPlay Chess не заявляет, что воспроизводит эти методы.
+
+Официальные страницы, просмотренные 9 декабря 2026 года (правила и содержание могут измениться):
 
 1. [Cheating and Fair Play on Chess.com](https://www.chess.com/cheating)
 2. [What do I need to know about Fair Play on Chess.com?](https://support.chess.com/en/articles/8568369-what-do-i-need-to-know-about-fair-play-on-chess-com)
 3. [What counts as cheating on Chess.com?](https://support.chess.com/en/articles/8583921-what-counts-as-cheating-on-chess-com)
-
-The pages above are the source for the public-policy summaries; they were consulted on 2026-12-09, and their content and rules can change. The main Fair Play article displayed an update date of 2026-08-25 when reviewed. Read the current official pages for authoritative guidance.
-
-## What this prototype does
-
-The Fair Play Lab is exposed through the existing Alpha Dev Mode sequence (`DEVMODE`). It runs locally and automatically; no manual "check" button is required.
-
-### 1. Move-log integrity replay
-
-After a move, undo, or new game, the Lab replays the current move list from the initial position and checks that:
-
-- each move is legal and belongs to the side to move;
-- capture, promotion, castling, and SAN metadata agree with the replay;
-- the final board, side, castling/en-passant state, move counters, and repetition history agree with the live game.
-
-This catches ordinary internal inconsistencies. It is not tamper-proof: the browser, JavaScript state, and local files are controlled by the user, so a client-only replay cannot establish a secure record.
-
-### 2. Automatic local move review
-
-For each human move in Dev Mode, a dedicated Web Worker invokes this project's own chess engine. It searches legal alternatives at a deliberately shallow depth, bounded to 18,000 nodes and about 160 ms per position. The UI shows the played move's evaluation gap from the best alternative found by that bounded search.
-
-The categories are only for training and are derived from the local engine's approximate centipawn gap:
-
-- up to 20 cp: **one of the top local options**;
-- 21–80 cp: **close to the local leader**;
-- 81–200 cp: **a higher-evaluated alternative exists**;
-- over 200 cp: **a notable evaluation gap**.
-
-Only complete comparisons with more than one legal move contribute to the average and close-to-leader percentage. Forced moves and partial searches are excluded. The review may be shallow or inaccurate; it is not Stockfish and does not provide a probability, risk score, accusation, or verdict about conduct.
-
-### 3. Neutral visibility notes
-
-While Dev Mode is active, `visibilitychange` and window `blur`/`focus` events during a started, unfinished game add a local note. The Lab combines overlapping blur/hidden events into one open note and closes it on the first visible/focused event. This lets it note some switches to another window that do not fire `visibilitychange`, but browsers cannot reliably tell the cause: it may be another tab/window, minimizing, a system dialog, browser chrome, or a broadcast. Events can be missed or falsely noted. It never pauses a game and never triggers a penalty.
-
-## What it cannot do
-
-This project currently has no accounts, online opponents, server-side move stream, cross-game history for review, device/process inspection, outside-engine detection, identity or network signals, human moderation, appeals workflow, or enforcement. It cannot know why a move was played or whether help was used. The current chess game is against a local computer opponent, not a rated Chess.com match.
-
-Review data is held in page memory for the current game; it is not uploaded. Game-result statistics and preferences use this browser's `localStorage` as documented in the README.
-
-## Design rule
-
-Never interpret a good move, engine similarity, high accuracy, visibility event, or local analysis label as proof of cheating or proof of fair play. This prototype is a transparent learning/debugging tool only. A faithful platform-level Fair Play system would require server-controlled games, large and representative data, secure telemetry, privacy and appeals policies, calibrated analysis, and trained human review—none of which this static site provides.

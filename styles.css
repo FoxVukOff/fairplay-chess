@@ -987,7 +987,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .visibility-audit-entry { align-items: flex-start; flex-direction: column; gap: 2px; }
   .visibility-audit-entry > span { text-align: left; }
 }
-/* Fair Play Lab's transparent, local training-review surfaces. */
+/* Local across-game Fair Play signal monitor and development diagnostics. */
 .fairplay-review-panel,
 .fairplay-public-panel {
   margin-top: 16px;
@@ -1038,9 +1038,16 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   text-align: center;
 }
 .fairplay-review-status[data-state="working"] { border-color: #edd0b8; background: #fff2e5; color: #92572f; }
-.fairplay-review-status[data-state="ready"] { border-color: #d5e6d6; background: #f3faf3; color: #557c5c; }
+.fairplay-review-status[data-state="ready"],
+.fairplay-review-status[data-state="clear"] { border-color: #d5e6d6; background: #f3faf3; color: #557c5c; }
 .fairplay-review-status[data-state="partial"] { border-color: #ede0c8; background: #fffaf0; color: #8c7147; }
+.fairplay-review-status[data-state="flagged"] { border-color: #e7b9a9; background: #fff1ec; color: #934b3d; }
 .fairplay-review-status[data-state="error"] { border-color: #ead4cd; background: #fff4f1; color: #9a5b4c; }
+.fairplay-monitor-panel { margin: 0 0 16px; box-shadow: 0 10px 24px rgba(124, 67, 34, .045); }
+.fairplay-monitor-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; }
+.fairplay-monitor-history-heading > strong { color: #68432d; font-size: 9px; font-weight: 800; }
+.fairplay-monitor-panel .fairplay-review-move { white-space: normal; }
+.fairplay-monitor-panel .fairplay-review-log { max-height: 210px; }
 .fairplay-review-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1109,6 +1116,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .fairplay-review-metrics article span { font-size: 7px; }
   .fairplay-review-main { align-items: flex-start; flex-direction: column; gap: 5px; }
   .fairplay-review-badge { white-space: normal; }
+  .fairplay-monitor-history-heading { align-items: flex-start; flex-direction: column; }
 }
 
 /* Make check unmistakable on the king itself and add terminal-result markers. */

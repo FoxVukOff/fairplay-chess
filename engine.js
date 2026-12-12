@@ -43,10 +43,41 @@
     state.positionCounts[positionKey(state)] = 1;
     return state;
   }
+  function hasLegalEnPassantCapture(state) {
+    const ep = state.ep;
+    if (!Number.isInteger(ep) || ep < 0 || ep > 63 || state.board[ep]) return false;
+    const color = state.side;
+    const file = ep & 7;
+    const rank = ep >> 3;
+    if ((color === 'w' && rank !== 5) || (color === 'b' && rank !== 2)) return false;
+    const sourceRank = rank + (color === 'w' ? -1 : 1);
+    const capturedSquare = ep + (color === 'w' ? -8 : 8);
+    if (sourceRank < 0 || sourceRank > 7 || capturedSquare < 0 || capturedSquare > 63) return false;
+    const pawn = color === 'w' ? 'P' : 'p';
+    const capturedPawn = color === 'w' ? 'p' : 'P';
+    if (state.board[capturedSquare] !== capturedPawn) return false;
+
+    for (const df of [-1, 1]) {
+      const sourceFile = file + df;
+      if (sourceFile < 0 || sourceFile > 7) continue;
+      const from = sourceRank * 8 + sourceFile;
+      if (state.board[from] !== pawn) continue;
+      const board = state.board.slice();
+      board[from] = null;
+      board[capturedSquare] = null;
+      board[ep] = pawn;
+      const kingSquare = findKing(board, color);
+      if (kingSquare >= 0 && !isSquareAttacked(board, kingSquare, other(color))) return true;
+    }
+    return false;
+  }
+
   function positionKey(state) {
     let placement = '';
     for (let i = 0; i < 64; i++) placement += state.board[i] || '.';
-    return placement + '|' + state.side + '|' + state.castling + '|' + state.ep;
+    // En-passant changes which moves are possible only when a legal capture exists.
+    const ep = hasLegalEnPassantCapture(state) ? state.ep : -1;
+    return placement + '|' + state.side + '|' + state.castling + '|' + ep;
   }
   function findKing(board, color) {
     const king = color === 'w' ? 'K' : 'k';
@@ -143,8 +174,12 @@
             if (targetFile < 0 || targetFile > 7) continue;
             const to = oneRank * 8 + targetFile;
             const target = board[to];
-            if ((target && pieceColor(target) !== color && target.toLowerCase() !== 'k') || to === state.ep) {
-              addPawnMove(moves, from, to, color, to === state.ep && !target ? { enPassant: true } : undefined);
+            const enPassantRank = color === 'w' ? 5 : 2;
+            const capturedSquare = to + (color === 'w' ? -8 : 8);
+            const isEnPassant = to === state.ep && oneRank === enPassantRank && !target &&
+              board[capturedSquare] === (color === 'w' ? 'p' : 'P');
+            if ((target && pieceColor(target) !== color && target.toLowerCase() !== 'k') || isEnPassant) {
+              addPawnMove(moves, from, to, color, isEnPassant ? { enPassant: true } : undefined);
             }
           }
         }
@@ -768,7 +803,8 @@
   function stateKey(state) {
     let placement = '';
     for (let i = 0; i < 64; i++) placement += state.board[i] || '.';
-    return placement + state.side + state.castling + ':' + state.ep + ':' + Math.min(100, state.halfmove || 0);
+    const ep = hasLegalEnPassantCapture(state) ? state.ep : -1;
+    return placement + state.side + state.castling + ':' + ep + ':' + Math.min(100, state.halfmove || 0);
   }
 
   function scoreToTable(score, ply) {
@@ -969,9 +1005,9 @@
   }
 
   /*
-   * Transparent, bounded post-move review for the local Fair Play Lab.
-   * This compares a played move with legal alternatives using this project's
-   * own search; it is a training aid, not an anti-cheat signal.
+   * Transparent, bounded post-move comparison for the local Fair Play monitor.
+   * This uses the project's own approximate search; it is only one statistical
+   * signal and cannot establish outside-engine use or intent.
    */
   function analyzeMove(state, requestedMove, options) {
     const startedAt = Date.now();
@@ -990,12 +1026,11 @@
         ok: true,
         forced: true,
         complete: true,
-        move: actualMove,
-        bestMove: actualMove,
         legalMoveCount: 1,
         comparedMoveCount: 1,
         rank: 1,
         lossCp: 0,
+        scoreSpreadCp: 0,
         depth: 0,
         nodes: 0,
         elapsedMs: Date.now() - startedAt
@@ -1042,22 +1077,14 @@
       ok: true,
       forced: false,
       complete,
-      move: actualMove,
-      bestMove: best.move,
       legalMoveCount: legal.length,
       comparedMoveCount: scores.filter(item => !item.staticFallback).length,
       rank: rank || null,
-      playedScore: Math.round(played.score),
-      bestScore: Math.round(best.score),
       lossCp: complete ? Math.max(0, Math.round(best.score - played.score)) : null,
+      scoreSpreadCp: complete ? Math.max(0, Math.round(best.score - scores[scores.length - 1].score)) : null,
       depth,
       nodes: ctx.nodes,
-      elapsedMs: Date.now() - startedAt,
-      leadingMoves: scores.slice(0, 3).map(item => ({
-        move: item.move,
-        score: Math.round(item.score),
-        gapCp: Math.max(0, Math.round(best.score - item.score))
-      }))
+      elapsedMs: Date.now() - startedAt
     };
   }
 

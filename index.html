@@ -328,12 +328,43 @@
             </div>
           </div>
 
+          <section class="fairplay-review-panel fairplay-monitor-panel" aria-labelledby="fairplayMonitorTitle">
+            <div class="fairplay-review-heading">
+              <div>
+                <span class="panel-kicker">ЛОКАЛЬНЫЙ МОНИТОР · ЗАВЕРШЁННЫЕ ПАРТИИ</span>
+                <strong id="fairplayMonitorTitle">Повторяющиеся игровые сигналы</strong>
+                <p>Встроенный движок сравнивает ваши ходы по нескольким сохранённым партиям. Повторные контексты считаются один раз, проценты усредняются по партиям. Анализ идёт в браузере и не показывает конкретные ходы для обучения.</p>
+              </div>
+              <span class="fairplay-review-status" id="fairplayMonitorStatus" data-state="idle" role="status" aria-live="polite">Недостаточно партий и решений</span>
+            </div>
+            <div class="fairplay-review-metrics" aria-label="Сводные показатели локального Fair Play-монитора">
+              <article><span>Подходящих партий</span><strong id="fairplayMonitorGames">0</strong></article>
+              <article><span>Уникальных позиций в выборке</span><strong id="fairplayMonitorMoves">0</strong></article>
+              <article><span>До 20 cp · среднее по партиям</span><strong id="fairplayMonitorTopRate">—</strong></article>
+              <article><span>До 80 cp · среднее по партиям</span><strong id="fairplayMonitorNearRate">—</strong></article>
+            </div>
+            <p class="fairplay-review-caption" id="fairplayMonitorSummary">Для сигнала нужны несколько партий с уникальными содержательными решениями. Повторные игровые контексты учитываются один раз; высокая близость к локальному движку — повод для дополнительного внимания, но не доказательство использования внешней программы.</p>
+            <div class="fairplay-monitor-history-heading">
+              <strong>Последние партии в выборке</strong>
+              <button class="quiet-danger-button" id="clearFairplayHistory" type="button">Очистить историю анализа</button>
+            </div>
+            <ol class="fairplay-review-log" id="fairplayMonitorRecent" aria-label="Сводка последних партий Fair Play-монитора">
+              <li class="fairplay-review-empty">Заверши новую партию, чтобы добавить её ходы в локальную выборку.</li>
+            </ol>
+            <details class="fairplay-review-method">
+              <summary>Что означает этот сигнал</summary>
+              <p>Локальный собственный движок проекта ограниченно перебирает варианты, а монитор агрегирует только завершённые и достаточно содержательные сравнения: полный расчёт, минимум 4 легальных варианта и разброс оценок от 100 cp. Первичная отметка требует минимум 5 партий, по 8 таких решений в каждой и 60 суммарно, среднего разрыва не более 28 cp и доли ходов в пределах 20 cp не менее 78% либо в пределах 80 cp не менее 95%. Это эвристические пороги, а не научно откалиброванная вероятность.</p>
+              <p><strong>Положительная отметка не устанавливает использование Stockfish, намерение или нарушение.</strong> Сильная игра, подсказки самого приложения, особенности позиций, глубина поиска и ошибки встроенного движка могут влиять на результат. Отсутствие отметки также не доказывает честность. Никаких санкций нет; данные остаются в localStorage этого браузера и не отправляются на сервер.</p>
+              <p>Анализируются только новые завершённые партии с этого обновления. Старые результаты статистики не содержат списка ходов; импорт PGN пока не реализован.</p>
+            </details>
+          </section>
+
           <section class="dev-lab-panel" id="fairplayDevPanel" aria-labelledby="devLabTitle" hidden>
             <div class="dev-lab-heading">
               <div>
                 <span class="dev-lab-kicker"><i></i> ALPHA DEV MODE · ЭКСПЕРИМЕНТ</span>
                 <h2 id="devLabTitle">Fair Play Lab</h2>
-                <p>Локальная сверка журнала, автоматический учебный разбор ходов и нейтральные отметки видимости — без серверных обещаний.</p>
+                <p>Диагностическая сверка журнала и нейтральные браузерные отметки видимости/фокуса. Межпартийный монитор работает отдельно и не требует Dev Mode.</p>
               </div>
               <button class="dev-mode-badge" id="exitDevMode" type="button" title="Выключить Alpha Dev Mode">ВЫКЛЮЧИТЬ DEV MODE</button>
             </div>
@@ -349,32 +380,6 @@
               <span class="dev-audit-dot" aria-hidden="true"></span><strong id="fairplayAuditStateLabel">Автосверка ожидает Dev Mode</strong>
             </div>
             <p class="dev-audit-summary" id="fairplayAuditSummary">В Dev Mode журнал будет сверяться сам после каждого хода.</p>
-
-            <section class="fairplay-review-panel" aria-labelledby="fairplayReviewTitle">
-              <div class="fairplay-review-heading">
-                <div>
-                  <span class="panel-kicker">АВТОМАТИЧЕСКИЙ ОБЗОР · ТВОИ ХОДЫ</span>
-                  <strong id="fairplayReviewTitle">Учебный разбор решений</strong>
-                  <p>После хода локальный движок сравнивает легальные варианты в фоновом потоке — без кнопки и без паузы партии.</p>
-                </div>
-                <span class="fairplay-review-status" id="fairplayReviewStatus" data-state="idle" role="status" aria-live="polite">Автообзор ждёт первого твоего хода</span>
-              </div>
-              <div class="fairplay-review-metrics" aria-label="Сводка локального обзора">
-                <article><span>Ответы / твои ходы</span><strong id="fairplayReviewCount">0/0</strong></article>
-                <article><span>Рядом с лидером</span><strong id="fairplayReviewCloseRate">—</strong></article>
-                <article><span>Средний разрыв оценки</span><strong id="fairplayReviewAverageGap">—</strong></article>
-                <article><span>Вынужденных ходов</span><strong id="fairplayReviewForcedCount">0</strong></article>
-              </div>
-              <p class="fairplay-review-caption" id="fairplayReviewCaption">После твоего первого хода локальный движок начнёт сравнивать варианты автоматически, не блокируя партию.</p>
-              <ol class="fairplay-review-log" id="fairplayReviewLog" aria-label="Автоматический разбор ходов игрока">
-                <li class="fairplay-review-empty">Здесь появится автоматический разбор твоих ходов.</li>
-              </ol>
-              <details class="fairplay-review-method">
-                <summary>Как читать этот обзор</summary>
-                <p>Используется собственный неглубокий шахматный движок проекта, а не Stockfish. Разрыв оценки до 20 cp отмечается как один из лучших вариантов, 21–80 cp — близко к лидеру, 81–200 cp — есть альтернатива с более высокой оценкой, свыше 200 cp — заметная разница. Вынужденные и неполностью рассчитанные позиции не входят в среднее; глубина и время ограничены ради быстроты.</p>
-                <p><strong>Это учебная метрика, не Fair Play-оценка.</strong> Она не обнаруживает Stockfish или другие внешние движки, не видит процессы, другие устройства или намерения игрока и не выявляет нарушения. Данные не отправляются на сервер. Одинаковая точность или близость ходов к движку не доказывает честность либо нечестность.</p>
-              </details>
-            </section>
 
             <div class="visibility-audit-card">
               <div class="visibility-audit-copy">
@@ -414,34 +419,34 @@
               </div>
             </section>
 
-            <div class="dev-lab-disclaimer"><strong>Граница прототипа:</strong> здесь есть локальная проверка целостности журнала, учебное сравнение ходов собственным движком и нейтральные отметки видимости. Нет сервера, аккаунтов, данных множества партий, проверки устройств или человеческой апелляции. Это не копия и не античит Chess.com; оценки не определяют честность игрока.</div>
+            <div class="dev-lab-disclaimer"><strong>Граница Dev Mode:</strong> сверка журнала и отметки потери видимости/фокуса — только локальная диагностика. Межпартийная оценка выполняется отдельно собственным движком; браузер не может установить источник ходов, а её сигнал не является доказательством и не влечёт санкций.</div>
           </section>
 
           <section class="fairplay-status-panel" aria-labelledby="fairplayStatusTitle">
             <div class="fairplay-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 4.7-3.2 8.1-8 9.9-4.8-1.8-8-5.2-8-9.9V6l8-3.2Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg></div>
-            <div><span class="panel-kicker">СТАТУС АЛЬФА-ВЕРСИИ</span><h2 id="fairplayStatusTitle">Fair Play пока в разработке.</h2><p id="fairplayStatusDescription">В этой версии нет онлайн-сервера и обнаружения внешних движков вроде Stockfish. Приложение не видит другие программы или подсказки, поэтому это не защищённая соревновательная среда.</p></div>
+            <div><span class="panel-kicker">ЛОКАЛЬНАЯ ПРОВЕРКА</span><h2 id="fairplayStatusTitle">Локальный монитор Fair Play.</h2><p id="fairplayStatusDescription">Завершённые партии сравниваются со встроенным движком на этом устройстве. Повторяющийся шаблон может стать сигналом для проверки, но приложение не видит запущенный Stockfish и не доказывает нарушение.</p></div>
           </section>
 
           <div class="fairplay-facts-grid">
             <article class="panel-card fairplay-fact-card">
               <span class="fact-status is-available">ДОСТУПНО СЕЙЧАС</span>
-              <h2>Партии против ИИ</h2>
-              <p>Пять уровней сложности, контроль времени, подсказка и история ходов работают прямо в браузере.</p>
+              <h2>Локальный монитор</h2>
+              <p>Встроенный движок анализирует завершённые партии и агрегирует повторяющиеся игровые сигналы прямо в браузере.</p>
             </article>
             <article class="panel-card fairplay-fact-card">
               <span class="fact-status is-pending">ПОКА НЕТ</span>
-              <h2>Онлайн и аккаунты</h2>
-              <p>Сейчас доступны только локальные партии; результаты сохраняются в этом браузере.</p>
+              <h2>Защищённый онлайн</h2>
+              <p>Нет онлайн-матчей, аккаунтов, серверного журнала или достоверного контроля других программ и устройств.</p>
             </article>
             <article class="panel-card fairplay-fact-card">
-              <span class="fact-status is-principle">ПРИНЦИП ПРОЕКТА</span>
-              <h2>Прозрачность</h2>
-              <p>Ясно отделяем то, что уже работает, от функций, которые ещё только планируются.</p>
+              <span class="fact-status is-principle">ВАЖНОЕ ОГРАНИЧЕНИЕ</span>
+              <h2>Не доказательство</h2>
+              <p>Высокая точность или совпадение с движком сами по себе не устанавливают читерство; автоматических санкций нет.</p>
             </article>
           </div>
 
           <div class="fairplay-actions">
-            <div><strong>Пока можно сыграть с ботом</strong><span>Результаты таких партий сохраняются только у тебя.</span></div>
+            <div><strong>Проверь свой локальный архив</strong><span>Новые завершённые партии автоматически войдут в выборку Fair Play-монитора.</span></div>
             <div class="fairplay-action-buttons">
               <button class="secondary-button" type="button" data-nav="stats">Моя статистика <span aria-hidden="true">↗</span></button>
               <button class="primary-button" type="button" data-nav="play">К игре <span class="button-arrow" aria-hidden="true">↗</span></button>

@@ -39,6 +39,32 @@ enPassant = play(enPassant, 'e5', 'd6');
 assert.equal(enPassant.board[square('d6')], 'P', 'en-passant pawn lands on d6');
 assert.equal(enPassant.board[square('d5')], null, 'captured pawn is removed from d5');
 
+function enPassantPosition(ep, pinned = false, hasAdjacentPawn = true) {
+  const state = { board: Array(64).fill(null), side: 'w', castling: 0, ep, halfmove: 0, fullmove: 1 };
+  state.board[square('e1')] = 'K';
+  state.board[square('a8')] = 'k';
+  state.board[square('d5')] = 'p';
+  if (hasAdjacentPawn) state.board[square('e5')] = 'P';
+  if (pinned) state.board[square('e8')] = 'r';
+  return state;
+}
+assert.equal(Chess.positionKey(enPassantPosition(square('d6'), false, false)),
+  Chess.positionKey(enPassantPosition(-1, false, false)),
+  'an irrelevant en-passant target does not distinguish repeated positions');
+assert.notEqual(Chess.positionKey(enPassantPosition(square('d6'))),
+  Chess.positionKey(enPassantPosition(-1)),
+  'a legal en-passant capture distinguishes repeated positions');
+assert.equal(Chess.positionKey(enPassantPosition(square('d6'), true)),
+  Chess.positionKey(enPassantPosition(-1, true)),
+  'a pinned pawn does not make an illegal en-passant right repetition-relevant');
+const malformedEnPassant = { board: Array(64).fill(null), side: 'w', castling: 0, ep: square('d7'), halfmove: 0, fullmove: 1 };
+malformedEnPassant.board[square('h1')] = 'K';
+malformedEnPassant.board[square('h8')] = 'k';
+malformedEnPassant.board[square('e6')] = 'P';
+malformedEnPassant.board[square('d6')] = 'p';
+assert.equal(Chess.getLegalMoves(malformedEnPassant).some(move => move.from === square('e6') && move.to === square('d7')), false,
+  'an en-passant target on the wrong rank does not create an illegal move');
+
 let foolsMate = Chess.createGame();
 for (const [from, to] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']]) foolsMate = play(foolsMate, from, to);
 assert.equal(Chess.isInCheck(foolsMate, 'w'), true, 'Fool’s Mate checks White');
@@ -105,7 +131,9 @@ assert.equal(moveReview.legalMoveCount, 20, 'local review counts legal alternati
 assert.ok(moveReview.comparedMoveCount > 0, 'local review searches alternatives');
 assert.ok(moveReview.complete, 'the bounded shallow opening review finishes its full comparison');
 assert.ok(moveReview.lossCp >= 0, 'review reports a non-negative evaluation gap');
-assert.ok(moveReview.leadingMoves.length > 0, 'review includes leading candidate moves');
+assert.ok(moveReview.scoreSpreadCp >= 0, 'comparison reports how meaningful the position was');
+assert.equal('bestMove' in moveReview, false, 'local monitor does not return a per-move training suggestion');
+assert.equal('leadingMoves' in moveReview, false, 'local monitor returns aggregates rather than a move list');
 assert.equal(Chess.analyzeMove(initial, { from: 0, to: 63 }, { depth: 1 }).ok, false,
   'local move review rejects an illegal move');
 const forcedPosition = { board: Array(64).fill(null), side: 'b', castling: 0, ep: -1, halfmove: 0, fullmove: 1 };
@@ -125,4 +153,4 @@ for (let level = 1; level <= 5; level++) {
     (candidate.promotion || '') === (move.promotion || '')), `bot level ${level} returns a legal move`);
 }
 
-console.log('Chess engine checks passed: perft, special moves, mate-in-one, bot levels 1–5, and bounded local move review.');
+console.log('Chess engine checks passed: perft, special moves, mate-in-one, bot levels 1–5, and bounded local move comparisons.');
